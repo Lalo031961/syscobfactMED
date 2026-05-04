@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SysCobFact MED — Registro de Médico</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏥</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --sky:#0284c7;--sky-light:#0ea5e9;--sky-dark:#0369a1;
+  --cyan:#06b6d4;--white:#fff;
+  --gray-50:#f8fafc;--gray-100:#f1f5f9;--gray-200:#e2e8f0;
+  --gray-400:#94a3b8;--gray-600:#475569;--gray-800:#1e293b;
+  --green:#10b981;--red:#ef4444;--amber:#f59e0b;
+  --font-display:'Playfair Display',Georgia,serif;
+  --font-body:'DM Sans','Segoe UI',sans-serif;
+  --radius:12px;--radius-lg:18px;
+  --shadow:0 8px 24px rgba(2,132,199,0.13);
+  --shadow-lg:0 20px 48px rgba(2,132,199,0.18);
+}
+html{font-size:16px;scroll-behavior:smooth}
+body{font-family:var(--font-body);background:linear-gradient(145deg,#f0f9ff,#ecfeff,#f8fafc);color:var(--gray-800);min-height:100vh;overflow-x:hidden}
+
+/* ── NAVBAR ── */
+.navbar{position:fixed;top:0;left:0;right:0;z-index:100;background:rgba(255,255,255,0.93);backdrop-filter:blur(12px);border-bottom:1px solid rgba(2,132,199,0.1);padding:0 48px;height:68px;display:flex;align-items:center;justify-content:space-between}
+.nav-logo{display:flex;align-items:center;gap:10px}
+.nav-logo-icon{width:36px;height:36px;background:linear-gradient(135deg,var(--sky),var(--cyan));border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:1.1rem}
+.nav-logo-name{font-family:var(--font-display);font-size:1.1rem;font-weight:700;color:var(--sky-dark)}
+.nav-logo-sub{font-size:.6rem;color:var(--gray-400);display:block;margin-top:-2px}
+.btn-nav-back{display:flex;align-items:center;gap:7px;padding:9px 18px;border:1.5px solid var(--gray-200);border-radius:50px;font-size:.8rem;font-weight:600;color:var(--gray-600);background:transparent;cursor:pointer;transition:all .2s;text-decoration:none}
+.btn-nav-back:hover{border-color:var(--sky);color:var(--sky)}
+
+/* ── PAGE HEADER ── */
+.page-header{margin-top:68px;background:linear-gradient(135deg,var(--sky-dark),var(--sky),var(--cyan));padding:52px 48px 40px;text-align:center;position:relative;overflow:hidden}
+.page-header::before{content:'';position:absolute;inset:0;background:url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23ffffff' fill-opacity='0.05'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/svg%3E");pointer-events:none}
+.page-header-inner{max-width:640px;margin:0 auto;position:relative}
+.page-header h1{font-family:var(--font-display);font-size:2.2rem;font-weight:700;color:#fff;line-height:1.15;margin-bottom:10px}
+.page-header p{color:rgba(255,255,255,0.82);font-size:.9rem;line-height:1.6;font-weight:300}
+.header-badge{display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.25);color:#fff;padding:5px 14px;border-radius:50px;font-size:.68rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-bottom:16px}
+
+/* ── PLAN SELECCIONADO BANNER ── */
+.plan-selected-banner{max-width:780px;margin:24px auto 0;padding:0 24px}
+.plan-banner-inner{border-radius:16px;padding:18px 22px;display:flex;align-items:center;gap:16px;border:2px solid}
+.plan-banner-inner.basico{background:linear-gradient(135deg,#f0fdf4,#dcfce7);border-color:#86efac}
+.plan-banner-inner.profesional{background:linear-gradient(135deg,#eff6ff,#dbeafe);border-color:#93c5fd}
+.plan-banner-inner.premium{background:linear-gradient(135deg,#f5f3ff,#ede9fe);border-color:#c4b5fd}
+.plan-banner-icon{width:46px;height:46px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.3rem;flex-shrink:0}
+.plan-banner-icon.basico{background:#dcfce7}
+.plan-banner-icon.profesional{background:#dbeafe}
+.plan-banner-icon.premium{background:#ede9fe}
+.plan-banner-title{font-weight:700;font-size:.95rem;margin-bottom:2px}
+.plan-banner-title.basico{color:#166534}
+.plan-banner-title.profesional{color:#1d4ed8}
+.plan-banner-title.premium{color:#6d28d9}
+.plan-banner-sub{font-size:.75rem;color:var(--gray-600)}
+.plan-banner-price{margin-left:auto;text-align:right;flex-shrink:0}
+.plan-banner-amount{font-family:var(--font-display);font-size:1.5rem;font-weight:800}
+.plan-banner-amount.basico{color:#166534}
+.plan-banner-amount.profesional{color:#1d4ed8}
+.plan-banner-amount.premium{color:#6d28d9}
+.plan-banner-period{font-size:.68rem;color:var(--gray-400)}
+.plan-change-link{display:flex;align-items:center;gap:5px;font-size:.72rem;color:var(--sky);text-decoration:none;font-weight:600;flex-shrink:0;padding:6px 12px;border:1px solid rgba(2,132,199,0.2);border-radius:50px;transition:all .2s}
+.plan-change-link:hover{background:rgba(2,132,199,0.06)}
+
+/* ── MAIN ── */
+.main{max-width:780px;margin:0 auto;padding:24px 24px 80px}
+
+/* ── PRICING BOX ── */
+.pricing-box{background:#fff;border:2px solid rgba(2,132,199,0.2);border-radius:var(--radius-lg);padding:22px 24px;margin-bottom:32px;display:flex;align-items:flex-start;gap:16px;box-shadow:0 4px 20px rgba(2,132,199,0.08);flex-wrap:wrap}
+.pricing-icon{width:52px;height:52px;flex-shrink:0;background:linear-gradient(135deg,rgba(2,132,199,0.1),rgba(6,182,212,0.15));border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:1.5rem}
+.pricing-info{flex:1;min-width:200px}
+.pricing-amount{font-family:var(--font-display);font-size:1.6rem;font-weight:700;color:var(--sky-dark)}
+.pricing-note{font-size:.72rem;color:var(--gray-400);margin-top:2px}
+.banco-data{margin-top:12px;padding:12px 16px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;width:100%}
+.banco-data-title{font-size:.72rem;font-weight:700;color:#0369a1;text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px}
+.banco-table{width:100%;border-collapse:collapse;font-size:.8rem}
+.banco-table td{padding:3px 0;vertical-align:top}
+.banco-table .label{color:#64748b;width:90px}
+.banco-table .value{color:#1e293b;font-weight:600}
+.banco-section-title{font-size:.7rem;font-weight:700;color:#0369a1;padding:6px 0 2px}
+
+/* ── FORM CARD ── */
+.form-card{background:#fff;border:1px solid var(--gray-200);border-radius:var(--radius-lg);box-shadow:var(--shadow);overflow:hidden}
+.form-section{padding:24px 28px;border-bottom:1px solid var(--gray-100)}
+.form-section:last-child{border-bottom:none}
+.section-label{display:flex;align-items:center;gap:9px;font-size:.7rem;font-weight:700;color:var(--sky);text-transform:uppercase;letter-spacing:.08em;margin-bottom:18px}
+.section-label-icon{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,rgba(2,132,199,0.1),rgba(6,182,212,0.15));display:flex;align-items:center;justify-content:center;font-size:.85rem;flex-shrink:0}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+.form-row.single{grid-template-columns:1fr}
+.form-row.three{grid-template-columns:1fr 1fr 1fr}
+.form-group{display:flex;flex-direction:column;gap:5px}
+.form-group label{font-size:.7rem;font-weight:700;color:var(--gray-600);text-transform:uppercase;letter-spacing:.04em}
+.form-group label .req{color:var(--red)}
+.form-group input,.form-group select,.form-group textarea{padding:10px 14px;background:var(--gray-50);border:1.5px solid var(--gray-200);border-radius:var(--radius);font-family:var(--font-body);font-size:.85rem;color:var(--gray-800);transition:border-color .2s,box-shadow .2s;outline:none;width:100%}
+.form-group textarea{resize:vertical;min-height:76px}
+.form-group input:focus,.form-group select:focus,.form-group textarea:focus{border-color:var(--sky);box-shadow:0 0 0 3px rgba(2,132,199,0.1)}
+.form-group input.invalid{border-color:var(--red)}
+.form-group input::placeholder,.form-group textarea::placeholder{color:var(--gray-400)}
+.field-note{font-size:.65rem;color:var(--gray-400);margin-top:2px}
+
+/* ── PIN ── */
+.pin-row{display:flex;gap:10px;align-items:center}
+.pin-digits{display:flex;gap:8px}
+.pin-digit{width:44px;height:52px;background:var(--gray-50);border:1.5px solid var(--gray-200);border-radius:10px;font-size:1.4rem;font-weight:700;color:var(--sky-dark);text-align:center;outline:none;transition:border-color .2s,box-shadow .2s;font-family:var(--font-display)}
+.pin-digit:focus{border-color:var(--sky);box-shadow:0 0 0 3px rgba(2,132,199,0.1)}
+.pin-digit.filled{border-color:var(--sky);background:rgba(2,132,199,0.04)}
+
+/* ── FOTO ── */
+.foto-upload-area{border:2px dashed var(--gray-200);border-radius:var(--radius-lg);padding:28px 20px;text-align:center;cursor:pointer;transition:border-color .2s,background .2s;position:relative;overflow:hidden}
+.foto-upload-area:hover{border-color:var(--sky);background:rgba(2,132,199,0.03)}
+.foto-upload-area.has-photo{border-style:solid;border-color:var(--sky)}
+.foto-preview-wrap{display:none;position:relative;width:110px;height:110px;margin:0 auto 12px}
+.foto-preview{width:110px;height:110px;border-radius:50%;object-fit:cover;border:3px solid var(--sky)}
+.foto-remove{position:absolute;top:-4px;right:-4px;width:22px;height:22px;border-radius:50%;background:var(--red);color:#fff;font-size:.7rem;display:flex;align-items:center;justify-content:center;cursor:pointer;border:2px solid #fff}
+.upload-icon{font-size:2rem;margin-bottom:8px;color:var(--sky)}
+.upload-text{font-size:.8rem;font-weight:600;color:var(--gray-800)}
+.upload-sub{font-size:.68rem;color:var(--gray-400);margin-top:3px}
+#fotoInput{display:none}
+
+/* ── HORARIOS ── */
+.horarios-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
+.dia-check{display:flex;flex-direction:column;align-items:center;gap:6px;background:var(--gray-50);border:1.5px solid var(--gray-200);border-radius:var(--radius);padding:10px 6px;cursor:pointer;transition:all .2s}
+.dia-check.activo{background:rgba(2,132,199,0.06);border-color:var(--sky)}
+.dia-check input{display:none}
+.dia-label{font-size:.65rem;font-weight:700;color:var(--gray-600);text-transform:uppercase;letter-spacing:.04em}
+.dia-check.activo .dia-label{color:var(--sky)}
+.dia-icon{font-size:1rem}
+.hora-row{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center}
+.hora-sep{font-size:.72rem;color:var(--gray-400);text-align:center}
+
+/* ── FOOTER ── */
+.form-footer{padding:24px 28px;background:var(--gray-50);border-top:1px solid var(--gray-100)}
+.terms-check{display:flex;align-items:flex-start;gap:10px;margin-bottom:18px;cursor:pointer}
+.terms-check input[type=checkbox]{width:16px;height:16px;flex-shrink:0;margin-top:2px;accent-color:var(--sky);cursor:pointer}
+.terms-text{font-size:.72rem;color:var(--gray-600);line-height:1.6}
+.terms-text a{color:var(--sky);text-decoration:none}
+.btn-submit{width:100%;padding:15px;background:linear-gradient(135deg,var(--sky),var(--cyan));color:#fff;border:none;border-radius:50px;font-family:var(--font-body);font-size:.95rem;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:0 6px 20px rgba(2,132,199,0.35);transition:transform .2s,box-shadow .2s}
+.btn-submit.plan-pro{background:linear-gradient(135deg,#0284c7,#06b6d4)}
+.btn-submit.plan-premium{background:linear-gradient(135deg,#7c3aed,#9333ea);box-shadow:0 6px 20px rgba(124,58,237,0.35)}
+.btn-submit:hover:not(:disabled){transform:translateY(-2px)}
+.btn-submit:disabled{opacity:.6;cursor:not-allowed;transform:none}
+
+/* ── ALERTS ── */
+.alert{border-radius:var(--radius);padding:14px 18px;margin-bottom:20px;display:none;font-size:.82rem;font-weight:500;line-height:1.5;animation:fadeUp .3s ease}
+.alert.show{display:flex;align-items:flex-start;gap:10px}
+.alert-error{background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.25);color:#991b1b}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+/* ── SUCCESS ── */
+.success-screen{display:none;text-align:center;padding:60px 24px;animation:fadeUp .5s ease}
+.success-screen.show{display:block}
+.success-icon{font-size:4rem;margin-bottom:20px;display:block}
+.success-title{font-family:var(--font-display);font-size:2rem;font-weight:700;color:var(--sky-dark);margin-bottom:12px}
+.success-desc{font-size:.9rem;color:var(--gray-600);line-height:1.7;max-width:420px;margin:0 auto 28px}
+.success-steps{background:#fff;border:1px solid var(--gray-200);border-radius:var(--radius-lg);padding:20px;text-align:left;max-width:420px;margin:0 auto 28px}
+.success-step{display:flex;gap:12px;align-items:flex-start;margin-bottom:14px}
+.success-step:last-child{margin-bottom:0}
+.ss-num{width:26px;height:26px;border-radius:50%;flex-shrink:0;background:linear-gradient(135deg,var(--sky),var(--cyan));display:flex;align-items:center;justify-content:center;color:#fff;font-size:.7rem;font-weight:700}
+.ss-text{font-size:.78rem;color:var(--gray-600);line-height:1.5}
+.ss-text strong{color:var(--gray-800)}
+.btn-home{display:inline-flex;align-items:center;gap:8px;padding:12px 28px;background:linear-gradient(135deg,var(--sky),var(--cyan));color:#fff;border-radius:50px;font-size:.85rem;font-weight:700;text-decoration:none;box-shadow:0 4px 16px rgba(2,132,199,0.3)}
+.spinner{width:18px;height:18px;border:2px solid rgba(255,255,255,0.4);border-top-color:#fff;border-radius:50%;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.info-box{background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:10px 14px}
+.info-box p{margin:0;font-size:.78rem;color:#92400e;line-height:1.5}
+
+/* ── RESPONSIVE ── */
+@media(max-width:640px){
+  .navbar{padding:0 16px}
+  .page-header{padding:40px 20px 30px}
+  .page-header h1{font-size:1.7rem}
+  .main{padding:16px 16px 60px}
+  .form-row{grid-template-columns:1fr}
+  .form-row.three{grid-template-columns:1fr 1fr}
+  .horarios-grid{grid-template-columns:repeat(3,1fr)}
+  .form-section{padding:18px 18px}
+  .form-footer{padding:18px 18px}
+  .plan-banner-price{display:none}
+}
+</style>
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="nav-logo">
+    <div class="nav-logo-icon">🏥</div>
+    <div>
+      <span class="nav-logo-name">SysCobFact MED</span>
+      <span class="nav-logo-sub">Portal de Salud Digital · Panamá</span>
+    </div>
+  </div>
+  <a href="seccion-planes.html#planes" class="btn-nav-back">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
+    Ver planes
+  </a>
+</nav>
+
+<div class="page-header">
+  <div class="page-header-inner">
+    <div class="header-badge" id="headerBadge">🩺 Únete a nuestra plataforma</div>
+    <h1>Registro de Médico</h1>
+    <p>Completa tu solicitud. Una vez confirmado el pago activaremos tu perfil con <strong>15 días gratis</strong>.</p>
+  </div>
+</div>
+
+<!-- BANNER DEL PLAN SELECCIONADO -->
+<div class="plan-selected-banner" id="planBanner" style="display:none">
+  <div class="plan-banner-inner" id="planBannerInner">
+    <div class="plan-banner-icon" id="planBannerIcon">🟢</div>
+    <div>
+      <div class="plan-banner-title" id="planBannerTitle">Plan Básico</div>
+      <div class="plan-banner-sub">✔ 15 días gratis · sin compromiso · Puedes cambiar de plan en cualquier momento</div>
+    </div>
+    <div class="plan-banner-price">
+      <div class="plan-banner-amount" id="planBannerAmount">$25</div>
+      <div class="plan-banner-period">/ mes</div>
+    </div>
+    <a href="seccion-planes.html#planes" class="plan-change-link">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
+      Cambiar plan
+    </a>
+  </div>
+</div>
+
+<main class="main">
+
+  <div class="alert alert-error" id="alertError">
+    <span>⚠️</span>
+    <span id="alertErrorMsg">Ocurrió un error.</span>
+  </div>
+
+  <!-- SUCCESS SCREEN -->
+  <div class="success-screen" id="successScreen">
+    <span class="success-icon">✅</span>
+    <div class="success-title">¡Solicitud enviada!</div>
+    <p class="success-desc">Tu solicitud de admisión fue recibida. El administrador la revisará y te contactará para confirmar el pago de admisión y activar tu <strong>período de prueba gratuito de 15 días</strong>.</p>
+    <div class="success-steps">
+      <div class="success-step">
+        <div class="ss-num">1</div>
+        <div class="ss-text"><strong>Revisión de solicitud</strong><br>El administrador revisará tus datos (1–2 días hábiles)</div>
+      </div>
+      <div class="success-step">
+        <div class="ss-num">2</div>
+        <div class="ss-text"><strong>Pago de admisión</strong><br>Te contactarán para coordinar el pago de <strong>B/.100.00</strong> por Yappy o transferencia</div>
+      </div>
+      <div class="success-step">
+        <div class="ss-num">3</div>
+        <div class="ss-text"><strong>🎉 15 días gratis</strong><br>Tu cuenta se activa con 15 días de prueba gratuita desde el día de activación</div>
+      </div>
+      <div class="success-step">
+        <div class="ss-num">4</div>
+        <div class="ss-text"><strong>Activación del perfil</strong><br>Ingresa al Portal Web con tu <strong>correo y contraseña</strong>. El PIN es para la <strong>app móvil</strong>.</div>
+      </div>
+    </div>
+    <a href="index.html" class="btn-home">🏠 Volver al inicio</a>
+  </div>
+
+  <!-- FORMULARIO -->
+  <div id="formWrap">
+
+    <!-- CAJA DE PAGO -->
+    <div class="pricing-box">
+      <div class="pricing-icon">💳</div>
+      <div class="pricing-info">
+        <div class="pricing-amount" id="precioAdmision"> - </div>
+        <div class="pricing-note"> Incluye 15 días gratis del plan seleccionado</div>
+        <div class="banco-data" style="margin-top:12px">
+          <div class="banco-data-title">📋 Datos para depósito o transferencia</div>
+          <table class="banco-table">
+            <tr>
+              <td class="label">📱 Yappy:</td>
+              <td class="value">6942-5102 · Hilario Rivera</td>
+            </tr>
+            <tr><td colspan="2"><div class="banco-section-title">🏦 Banco General</div></td></tr>
+            <tr><td class="label">Titular:</td><td class="value">Hilario Rivera</td></tr>
+            <tr><td class="label">Tipo:</td><td class="value">Cuenta de Ahorros</td></tr>
+            <tr><td class="label">Número:</td><td class="value">04-72-98-171160-2</td></tr>
+            <tr><td colspan="2"><div class="banco-section-title">🏦 Caja de Ahorros</div></td></tr>
+            <tr><td class="label">Titular:</td><td class="value">Hilario Rivera</td></tr>
+            <tr><td class="label">Tipo:</td><td class="value">Cuenta de Ahorros</td></tr>
+            <tr><td class="label">Número:</td><td class="value">2300184765</td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-card">
+
+      <!-- CAMPO OCULTO DEL PLAN -->
+      <input type="hidden" id="planSeleccionado" value="basico">
+
+      <!-- DATOS PERSONALES -->
+      <div class="form-section">
+        <div class="section-label">
+          <div class="section-label-icon">👤</div>
+          Datos personales
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Nombre(s) <span class="req">*</span></label>
+            <input type="text" id="nombres" placeholder="Ej: Dra. María Elena" required>
+          </div>
+          <div class="form-group">
+            <label>Apellido(s) <span class="req">*</span></label>
+            <input type="text" id="apellidos" placeholder="Ej: González Rodríguez" required>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Cédula <span class="req">*</span></label>
+            <input type="text" id="cedula" placeholder="Ej: 8-888-8888" required>
+          </div>
+          <div class="form-group">
+            <label>Teléfono <span class="req">*</span></label>
+            <input type="tel" id="telefono" placeholder="Ej: 6xxx-xxxx" required>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Correo electrónico <span class="req">*</span></label>
+            <input type="email" id="correo" placeholder="medico@correo.com" required>
+          </div>
+          <div class="form-group">
+            <label>Género <span class="req">*</span></label>
+            <select id="genero" required>
+              <option value="">-- Seleccionar --</option>
+              <option value="Femenino">Femenino</option>
+              <option value="Masculino">Masculino</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- CONTRASEÑA PORTAL -->
+        <div style="background:rgba(2,132,199,0.04);border:1.5px solid rgba(2,132,199,0.15);border-radius:12px;padding:16px 18px;margin-top:4px">
+          <div style="font-size:.7rem;font-weight:700;color:var(--sky);text-transform:uppercase;letter-spacing:.06em;margin-bottom:12px">
+            🖥️ Acceso al Portal del Sistema
+          </div>
+          <div class="form-row" style="margin-bottom:8px">
+            <div class="form-group">
+              <label>Contraseña <span class="req">*</span></label>
+              <input type="password" id="contrasena" placeholder="Mínimo 8 caracteres" autocomplete="new-password">
+            </div>
+            <div class="form-group">
+              <label>Confirmar Contraseña <span class="req">*</span></label>
+              <input type="password" id="contrasenaConfirm" placeholder="Repite la contraseña" autocomplete="new-password">
+            </div>
+          </div>
+          <p style="font-size:.68rem;color:var(--gray-400)">Usarás esta contraseña junto a tu correo para ingresar al Portal Web. El PIN (abajo) es <strong>exclusivo para la app móvil</strong>.</p>
+          <div class="info-box" style="margin-top:8px">
+            <p>📝 <strong>IMPORTANTE:</strong> Anote esta contraseña. La necesitará para ingresar al portal web.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- DATOS PROFESIONALES -->
+      <div class="form-section">
+        <div class="section-label">
+          <div class="section-label-icon">🎓</div>
+          Datos profesionales
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Especialidad <span class="req">*</span></label>
+            <select id="especialidad" required>
+              <option value="">-- Selecciona tu especialidad --</option>
+              <option>Medicina General</option>
+              <option>Cirugía General</option>
+              <option>Ginecología y Obstetricia</option>
+              <option>Pediatría</option>
+              <option>Cardiología</option>
+              <option>Dermatología</option>
+              <option>Endocrinología</option>
+              <option>Gastroenterología</option>
+              <option>Medicina Interna</option>
+              <option>Neurología</option>
+              <option>Oftalmología</option>
+              <option>Ortopedia y Traumatología</option>
+              <option>Otorrinolaringología</option>
+              <option>Psiquiatría</option>
+              <option>Urología</option>
+              <option>Otra especialidad</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>N° de Idoneidad Médica <span class="req">*</span></label>
+            <input type="text" id="idoneidad" placeholder="Ej: 12345" required>
+            <span class="field-note">Número emitido por el colegio médico</span>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Monto de consulta (USD) <span class="req">*</span></label>
+            <input type="number" id="montoConsulta" placeholder="Ej: 50" min="1" step="0.01" required>
+          </div>
+          <div class="form-group">
+            <label>Duración promedio de consulta</label>
+            <select id="duracionConsulta">
+              <option value="">-- Seleccionar --</option>
+              <option>20 minutos</option>
+              <option>30 minutos</option>
+              <option>45 minutos</option>
+              <option>60 minutos</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- HORARIOS -->
+      <div class="form-section">
+        <div class="section-label">
+          <div class="section-label-icon">🗓️</div>
+          Horarios de atención
+        </div>
+        <p style="font-size:.72rem;color:var(--gray-400);margin-bottom:14px">Selecciona los días que normalmente atiendes — podrás ajustarlo desde tu portal</p>
+        <div class="horarios-grid">
+          <label class="dia-check"><input type="checkbox" value="Lunes" onchange="toggleDia(this)"><span class="dia-icon">📅</span><span class="dia-label">Lun</span></label>
+          <label class="dia-check"><input type="checkbox" value="Martes" onchange="toggleDia(this)"><span class="dia-icon">📅</span><span class="dia-label">Mar</span></label>
+          <label class="dia-check"><input type="checkbox" value="Miércoles" onchange="toggleDia(this)"><span class="dia-icon">📅</span><span class="dia-label">Mié</span></label>
+          <label class="dia-check"><input type="checkbox" value="Jueves" onchange="toggleDia(this)"><span class="dia-icon">📅</span><span class="dia-label">Jue</span></label>
+          <label class="dia-check"><input type="checkbox" value="Viernes" onchange="toggleDia(this)"><span class="dia-icon">📅</span><span class="dia-label">Vie</span></label>
+          <label class="dia-check"><input type="checkbox" value="Sábado" onchange="toggleDia(this)"><span class="dia-icon">📅</span><span class="dia-label">Sáb</span></label>
+          <label class="dia-check"><input type="checkbox" value="Domingo" onchange="toggleDia(this)"><span class="dia-icon">📅</span><span class="dia-label">Dom</span></label>
+        </div>
+        <div class="hora-row">
+          <div class="form-group"><label>Hora inicio</label><input type="time" id="horaInicio" value="08:00"></div>
+          <div class="hora-sep">—</div>
+          <div class="form-group"><label>Hora fin</label><input type="time" id="horaFin" value="17:00"></div>
+        </div>
+      </div>
+
+      <!-- FOTO -->
+      <div class="form-section">
+        <div class="section-label">
+          <div class="section-label-icon">📸</div>
+          Foto de perfil
+        </div>
+        <div class="foto-upload-area" id="fotoArea" onclick="document.getElementById('fotoInput').click()">
+          <div class="foto-preview-wrap" id="fotoPreviewWrap">
+            <img id="fotoPreview" class="foto-preview" alt="Foto de perfil">
+            <div class="foto-remove" onclick="removeFoto(event)">✕</div>
+          </div>
+          <div id="fotoPlaceholder">
+            <div class="upload-icon">📷</div>
+            <div class="upload-text">Haz clic para subir tu foto</div>
+            <div class="upload-sub">JPG, PNG o WebP · Máx. 3 MB · Fondo claro, foto profesional</div>
+          </div>
+        </div>
+        <input type="file" id="fotoInput" accept="image/jpeg,image/png,image/webp" onchange="previewFoto(event)">
+      </div>
+
+      <!-- PIN APP MÓVIL -->
+      <div class="form-section">
+        <div class="section-label">
+          <div class="section-label-icon">📱</div>
+          PIN para app móvil
+        </div>
+        <div style="background:rgba(245,158,11,0.06);border:1.5px solid rgba(245,158,11,0.2);border-radius:10px;padding:12px 16px;margin-bottom:16px">
+          <p style="font-size:.75rem;color:#92400e;font-weight:500">
+            📱 Este PIN de 4 dígitos es <strong>exclusivo para acceder desde la app móvil</strong>. Para el Portal Web usa tu correo y contraseña.
+          </p>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>PIN (4 dígitos) <span class="req">*</span></label>
+            <div class="pin-row">
+              <div class="pin-digits">
+                <input class="pin-digit" id="pin1" type="password" inputmode="numeric" maxlength="1" oninput="avanzarPin(this,'pin2')" onkeydown="retrocederPin(event,'',this)" autocomplete="off">
+                <input class="pin-digit" id="pin2" type="password" inputmode="numeric" maxlength="1" oninput="avanzarPin(this,'pin3')" onkeydown="retrocederPin(event,'pin1',this)" autocomplete="off">
+                <input class="pin-digit" id="pin3" type="password" inputmode="numeric" maxlength="1" oninput="avanzarPin(this,'pin4')" onkeydown="retrocederPin(event,'pin2',this)" autocomplete="off">
+                <input class="pin-digit" id="pin4" type="password" inputmode="numeric" maxlength="1" oninput="avanzarPin(this,'')" onkeydown="retrocederPin(event,'pin3',this)" autocomplete="off">
+              </div>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Confirmar PIN <span class="req">*</span></label>
+            <div class="pin-row">
+              <div class="pin-digits">
+                <input class="pin-digit" id="cpin1" type="password" inputmode="numeric" maxlength="1" oninput="avanzarPin(this,'cpin2')" onkeydown="retrocederPin(event,'',this)" autocomplete="off">
+                <input class="pin-digit" id="cpin2" type="password" inputmode="numeric" maxlength="1" oninput="avanzarPin(this,'cpin3')" onkeydown="retrocederPin(event,'cpin1',this)" autocomplete="off">
+                <input class="pin-digit" id="cpin3" type="password" inputmode="numeric" maxlength="1" oninput="avanzarPin(this,'cpin4')" onkeydown="retrocederPin(event,'cpin2',this)" autocomplete="off">
+                <input class="pin-digit" id="cpin4" type="password" inputmode="numeric" maxlength="1" oninput="avanzarPin(this,'')" onkeydown="retrocederPin(event,'cpin3',this)" autocomplete="off">
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="info-box" style="margin-top:4px">
+          <p>📱 <strong>IMPORTANTE:</strong> Anote este PIN. Lo necesitará para acceder a la aplicación móvil.</p>
+        </div>
+      </div>
+
+      <!-- NOTAS -->
+      <div class="form-section">
+        <div class="section-label">
+          <div class="section-label-icon">📝</div>
+          Información adicional
+        </div>
+        <div class="form-row single">
+          <div class="form-group">
+            <label>Notas o comentarios (opcional)</label>
+            <textarea id="notas" placeholder="Consultas adicionales, información extra sobre tu práctica, etc."></textarea>
+          </div>
+        </div>
+      </div>
+
+      <!-- FOOTER -->
+      <div class="form-footer">
+        <label class="terms-check">
+          <input type="checkbox" id="terminos">
+          <span class="terms-text">
+            Acepto los <a href="#">términos y condiciones</a>. Entiendo que mi cuenta quedará en estado <strong>Pendiente</strong> hasta que el administrador confirme el pago de admisión y active mis <strong>15 días de prueba gratuita</strong>.
+          </span>
+        </label>
+        <button class="btn-submit" id="btnSubmit" onclick="enviarFormulario()">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+          <span id="btnSubmitText">Enviar solicitud de admisión</span>
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// ═══════════════════════════════════════════
+// CONFIGURACIÓN
+// ═══════════════════════════════════════════
+const SUPABASE_URL      = 'https://jhprliiconsmqqvtkvpo.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpocHJsaWljb25zbXFxdnRrdnBvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAyMTYzOTYsImV4cCI6MjA4NTc5MjM5Nn0.bTF1uIgUnWXD_-J5JAhCdTJ6nTA7lkLtLMgFoG50NEI';
+const EMAILJS_PUBLIC_KEY  = 'BjNTHomP2yWKoUjjS';
+const EMAILJS_SERVICE_ID  = 'service_hdb1v89';
+const EMAILJS_TEMPLATE_ID = 'template_slvqicm';
+const ADMIN_EMAIL         = 'riverahilario61@gmail.com';
+
+// ── DATOS DE PLANES ──
+const PLANES = {
+  basico: {
+    nombre:  'Plan Básico',
+    precio:  '$25 / mes',
+    monto:   25,
+    icon:    '🟢',
+    color:   'basico',
+    btnClass:'plan-basico'
+  },
+  profesional: {
+    nombre:  'Plan Profesional',
+    precio:  '$45 / mes',
+    monto:   45,
+    icon:    '🔵',
+    color:   'profesional',
+    btnClass:'plan-pro'
+  },
+  premium: {
+    nombre:  'Plan Premium',
+    precio:  '$75 / mes',
+    monto:   75,
+    icon:    '🟣',
+    color:   'premium',
+    btnClass:'plan-premium'
+  }
+};
+
+// ═══════════════════════════════════════════
+// DETECTAR PLAN DESDE URL
+// ═══════════════════════════════════════════
+const { createClient } = supabase;
+const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+let fotoFile = null;
+
+if (EMAILJS_PUBLIC_KEY !== 'TU_PUBLIC_KEY') emailjs.init(EMAILJS_PUBLIC_KEY);
+
+function inicializarPlan() {
+  const params = new URLSearchParams(window.location.search);
+  const planParam = params.get('plan') || 'basico';
+  const plan = PLANES[planParam] || PLANES.basico;
+
+  // Guardar en campo oculto
+  document.getElementById('planSeleccionado').value = planParam;
+
+  // Mostrar banner del plan
+  const banner = document.getElementById('planBanner');
+  const bannerInner = document.getElementById('planBannerInner');
+  banner.style.display = 'block';
+  bannerInner.className = `plan-banner-inner ${plan.color}`;
+  document.getElementById('planBannerIcon').className = `plan-banner-icon ${plan.color}`;
+  document.getElementById('planBannerIcon').textContent = plan.icon;
+  document.getElementById('planBannerTitle').className = `plan-banner-title ${plan.color}`;
+  document.getElementById('planBannerTitle').textContent = plan.nombre;
+  document.getElementById('planBannerAmount').className = `plan-banner-amount ${plan.color}`;
+  document.getElementById('planBannerAmount').textContent = '$' + plan.monto;
+
+  // Actualizar badge del header
+  document.getElementById('headerBadge').textContent = `🩺 ${plan.nombre}`;
+
+  // Actualizar precio en pricing box
+  document.getElementById('precioAdmision').textContent = ` · ${plan.nombre}`;
+
+  // Actualizar color del botón submit
+  const btn = document.getElementById('btnSubmit');
+  btn.className = `btn-submit ${plan.btnClass}`;
+  document.getElementById('btnSubmitText').textContent = `Registrarme en el ${plan.nombre}`;
+}
+
+inicializarPlan();
+
+// ── FOTO ──
+function previewFoto(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  if (file.size > 3 * 1024 * 1024) { showError('La foto no puede superar 3 MB'); return; }
+  fotoFile = file;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    document.getElementById('fotoPreview').src = ev.target.result;
+    document.getElementById('fotoPreviewWrap').style.display = 'block';
+    document.getElementById('fotoPlaceholder').style.display = 'none';
+    document.getElementById('fotoArea').classList.add('has-photo');
+  };
+  reader.readAsDataURL(file);
+}
+
+function removeFoto(e) {
+  e.stopPropagation();
+  fotoFile = null;
+  document.getElementById('fotoInput').value = '';
+  document.getElementById('fotoPreviewWrap').style.display = 'none';
+  document.getElementById('fotoPlaceholder').style.display = 'block';
+  document.getElementById('fotoArea').classList.remove('has-photo');
+}
+
+// ── DÍAS ──
+function toggleDia(cb) {
+  cb.closest('.dia-check').classList.toggle('activo', cb.checked);
+}
+
+// ── PIN ──
+function avanzarPin(el, nextId) {
+  el.value = el.value.replace(/[^0-9]/g, '');
+  if (el.value.length === 1 && nextId) document.getElementById(nextId).focus();
+  el.classList.toggle('filled', el.value.length === 1);
+}
+
+function retrocederPin(e, prevId, el) {
+  if (e.key === 'Backspace' && !el.value && prevId) document.getElementById(prevId).focus();
+}
+
+function getPin(prefix) {
+  return ['1','2','3','4'].map(n => document.getElementById(prefix + 'pin' + n)?.value || '').join('');
+}
+
+// ── ALERTS ──
+function showError(msg) {
+  const el = document.getElementById('alertError');
+  document.getElementById('alertErrorMsg').textContent = msg;
+  el.classList.add('show');
+  el.scrollIntoView({ behavior:'smooth', block:'center' });
+}
+function hideError() { document.getElementById('alertError').classList.remove('show'); }
+
+// ── VALIDAR ──
+function validar() {
+  const campos = [
+    { id:'nombres',       label:'Nombre(s)' },
+    { id:'apellidos',     label:'Apellido(s)' },
+    { id:'cedula',        label:'Cédula' },
+    { id:'telefono',      label:'Teléfono' },
+    { id:'correo',        label:'Correo electrónico' },
+    { id:'especialidad',  label:'Especialidad' },
+    { id:'idoneidad',     label:'Número de idoneidad' },
+    { id:'montoConsulta', label:'Monto de consulta' },
+    { id:'genero',        label:'Género' },
+  ];
+  for (const c of campos) {
+    const el = document.getElementById(c.id);
+    if (!el.value.trim()) {
+      showError(`El campo "${c.label}" es obligatorio`);
+      el.classList.add('invalid');
+      el.focus();
+      return false;
+    }
+    el.classList.remove('invalid');
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(document.getElementById('correo').value)) {
+    showError('El correo electrónico no tiene formato válido');
+    return false;
+  }
+  const pass = document.getElementById('contrasena').value;
+  const passConfirm = document.getElementById('contrasenaConfirm').value;
+  if (pass.length < 8) { showError('La contraseña debe tener mínimo 8 caracteres'); return false; }
+  if (pass !== passConfirm) { showError('Las contraseñas no coinciden'); return false; }
+  const pin  = getPin('');
+  const cpin = getPin('c');
+  if (pin.length !== 4) { showError('El PIN debe tener 4 dígitos'); return false; }
+  if (pin !== cpin) { showError('❌ Los PINs no coinciden'); return false; }
+  if (!document.getElementById('terminos').checked) {
+    showError('Debes aceptar los términos y condiciones para continuar');
+    return false;
+  }
+  return true;
+}
+
+// ── ENVIAR ──
+async function enviarFormulario() {
+  hideError();
+  if (!validar()) return;
+
+  const btn = document.getElementById('btnSubmit');
+  btn.disabled = true;
+  btn.innerHTML = '<div class="spinner"></div> Enviando solicitud…';
+
+  try {
+    const planKey = document.getElementById('planSeleccionado').value;
+    const planInfo = PLANES[planKey] || PLANES.basico;
+    const nombreCompleto = `${document.getElementById('nombres').value.trim()} ${document.getElementById('apellidos').value.trim()}`;
+    const diasSeleccionados = Array.from(document.querySelectorAll('.dia-check input:checked')).map(c => c.value).join(', ') || 'No especificado';
+    const horarioTexto = diasSeleccionados !== 'No especificado'
+      ? `${diasSeleccionados} · ${document.getElementById('horaInicio').value} – ${document.getElementById('horaFin').value}`
+      : 'No especificado';
+
+    // Subir foto
+    let fotoUrl = null;
+    if (fotoFile) {
+      const ext = fotoFile.name.split('.').pop();
+      const fileName = `medicos/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+      const { error: uploadError } = await db.storage.from('fotos-medicos').upload(fileName, fotoFile, { cacheControl:'3600', upsert:false });
+      if (!uploadError) {
+        const { data: urlData } = db.storage.from('fotos-medicos').getPublicUrl(fileName);
+        fotoUrl = urlData?.publicUrl || null;
+      }
+    }
+
+    // Crear cuenta Supabase Auth
+    const correo     = document.getElementById('correo').value.trim();
+    const contrasena = document.getElementById('contrasena').value;
+    const { data: authData, error: authError } = await db.auth.signUp({ email: correo, password: contrasena });
+    if (authError) throw new Error('Error creando cuenta: ' + authError.message);
+
+    // Calcular fechas del período de prueba
+    const hoy = new Date();
+    const vencimiento = new Date(hoy);
+    vencimiento.setDate(vencimiento.getDate() + 15);
+
+    // Guardar en tabla medicos
+    const registro = {
+      auth_user_id:        authData.user?.id || null,
+      nombre_completo:     nombreCompleto,
+      especialidad:        document.getElementById('especialidad').value,
+      estado:              'Pendiente',
+      plan:                planKey,
+      plan_nombre:         planInfo.nombre,
+      plan_monto_mensual:  planInfo.monto,
+      genero:              document.getElementById('genero').value,
+      foto_url:            fotoUrl,
+      cedula_profesional:  document.getElementById('cedula').value.trim(),
+      telefono:            document.getElementById('telefono').value.trim(),
+      email:               correo,
+      idoneidad:           document.getElementById('idoneidad').value.trim(),
+      monto_consulta:      parseFloat(document.getElementById('montoConsulta').value) || 0,
+      duracion_consulta:   document.getElementById('duracionConsulta').value || null,
+      horario_atencion:    horarioTexto,
+      notas:               document.getElementById('notas').value.trim() || null,
+      pin:                 btoa(getPin('')),
+      fecha_registro:      hoy.toISOString(),
+      fecha_vencimiento:   vencimiento.toISOString(),
+      dias_prueba_restantes: 15,
+    };
+
+    const { error: dbError } = await db.from('medicos').insert([registro]);
+    if (dbError) throw new Error(`Error al guardar: ${dbError.message}`);
+
+    // Email al admin
+    try {
+      await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, {
+        to_email:            ADMIN_EMAIL,
+        medico_nombre:       nombreCompleto,
+        medico_email:        correo,
+        medico_telefono:     document.getElementById('telefono').value.trim(),
+        medico_especialidad: document.getElementById('especialidad').value,
+        medico_plan:         planInfo.nombre,
+        medico_plan_precio:  planInfo.precio,
+        medico_horario:      horarioTexto,
+        fecha_solicitud:     hoy.toLocaleDateString('es-PA', { year:'numeric', month:'long', day:'numeric', hour:'2-digit', minute:'2-digit' }),
+      });
+    } catch(emailErr) {
+      console.warn('EmailJS (no crítico):', emailErr);
+    }
+
+    // Pantalla de éxito
+    document.getElementById('formWrap').style.display = 'none';
+    document.getElementById('planBanner').style.display = 'none';
+    document.getElementById('successScreen').classList.add('show');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+  } catch(err) {
+    console.error(err);
+    showError(err.message || 'Ocurrió un error. Inténtalo de nuevo.');
+    btn.disabled = false;
+    const planKey = document.getElementById('planSeleccionado').value;
+    const planInfo = PLANES[planKey] || PLANES.basico;
+    btn.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg> Registrarme en el ${planInfo.nombre}`;
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Portal del Paciente</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏥</text></svg>">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:'DM Sans','Segoe UI',sans-serif; background:#f0f9ff; }
+    .spinner { width:18px; height:18px; border:3px solid rgba(2,132,199,0.15); border-top-color:#0284c7; border-radius:50%; animation:spin 0.6s linear infinite; display:inline-block; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    .password-wrapper { position:relative; display:flex; align-items:center; }
+    .password-toggle { position:absolute; right:12px; background:none; border:none; cursor:pointer; font-size:20px; padding:0; line-height:1; }
+    .error-message { background:#fef2f2; border:1px solid #fecaca; color:#dc2626; padding:12px; border-radius:10px; font-size:.82rem; }
+    input:focus { border-color:#0284c7 !important; box-shadow:0 0 0 3px rgba(2,132,199,0.1) !important; outline:none; }
+    .btn-primary {
+      width:100%;padding:13px;
+      background:linear-gradient(135deg,#0284c7,#06b6d4);
+      color:#fff;font-weight:700;font-size:0.85rem;
+      border:none;border-radius:12px;cursor:pointer;
+      box-shadow:0 4px 14px rgba(2,132,199,0.35);
+      transition:transform .2s,box-shadow .2s;
+    }
+    .btn-primary:hover { transform:translateY(-1px); box-shadow:0 6px 20px rgba(2,132,199,0.45); }
+    .btn-primary:disabled { opacity:.7; cursor:not-allowed; transform:none; }
+    .link-blue { color:#0284c7; font-weight:700; text-decoration:none; }
+    .link-blue:hover { color:#0369a1; text-decoration:underline; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;gap:12px">
+      <div class="spinner"></div>
+      <p style="color:#94a3b8;font-size:0.85rem">Cargando...</p>
+    </div>
+  </div>
+
+<script>
+const SUPABASE_URL      = 'https://jhprliiconsmqqvtkvpo.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpocHJsaWljb25zbXFxdnRrdnBvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzAyMTYzOTYsImV4cCI6MjA4NTc5MjM5Nn0.bTF1uIgUnWXD_-J5JAhCdTJ6nTA7lkLtLMgFoG50NEI';
+const { createClient } = supabase;
+const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// ── PALETA SALUD ──────────────────────────────────────────────────
+const T = {
+  primary:  '#0284c7',
+  dark:     '#0369a1',
+  accent:   '#0ea5e9',
+  cyan:     '#06b6d4',
+  light:    '#bae6fd',
+  lighter:  '#e0f2fe',
+  header:   'linear-gradient(145deg,#e0f2fe 0%,#f0f9ff 50%,#cffafe 100%)',
+  gradient: 'linear-gradient(135deg,#0284c7,#06b6d4)',
+  shadow:   '0 4px 14px rgba(2,132,199,0.3)',
+  emoji:    '🩺'
+};
+
+// ── ESTADO ────────────────────────────────────────────────────────
+let currentView  = 'login';
+let patientData  = null;
+let appointments = [];
+let documents    = [];
+let selectedAppointment = null;
+let selectedDate = null;
+let selectedTime = null;
+
+// Genera los próximos 5 días hábiles desde HOY (nunca fechas pasadas)
+function generarSlotsDisponibles() {
+  const slots = {};
+  const horarios = [
+    ['9:00 AM','10:30 AM','2:00 PM','4:00 PM'],
+    ['9:00 AM','11:00 AM','3:00 PM'],
+    ['10:00 AM','2:30 PM','4:30 PM'],
+    ['9:30 AM','11:30 AM','3:30 PM'],
+    ['9:00 AM','1:00 PM','3:00 PM']
+  ];
+  let fecha = new Date();
+  fecha.setHours(0,0,0,0); // inicio del día de hoy
+  let diasAgregados = 0;
+  let idx = 0;
+  while (diasAgregados < 5) {
+    const diaSemana = fecha.getDay(); // 0=domingo, 6=sábado
+    if (diaSemana !== 0 && diaSemana !== 6) { // solo lunes-viernes
+      const key = fecha.toISOString().substring(0,10);
+      slots[key] = horarios[idx % horarios.length];
+      diasAgregados++;
+      idx++;
+    }
+    fecha.setDate(fecha.getDate() + 1);
+  }
+  return slots;
+}
+const availableSlots = generarSlotsDisponibles();
+
+// ── SVGs ──────────────────────────────────────────────────────────
+const SVG_PERSON    = `<svg viewBox="0 0 24 24" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 8 0 0 1 16 0v1"/></svg>`;
+const SVG_DOC_LINES = `<svg viewBox="0 0 24 24" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`;
+const SVG_CLIPBOARD = `<svg viewBox="0 0 24 24" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
+const SVG_LOGOUT    = `<svg viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`;
+const SVG_CAL_GR    = `<svg viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`;
+const SVG_FILE_GR   = `<svg viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`;
+const SVG_CHEV_R    = `<svg viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`;
+const SVG_CHEV_L    = `<svg viewBox="0 0 24 24" fill="none" stroke="rgba(0,0,0,0.4)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>`;
+function SVG_CAL()  { return `<svg viewBox="0 0 24 24" fill="none" stroke="${T.primary}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`; }
+function SVG_CLK()  { return `<svg viewBox="0 0 24 24" fill="none" stroke="${T.primary}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`; }
+const SVG_CLK_GR    = `<svg viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
+function SVG_HOME() { return `<svg viewBox="0 0 24 24" fill="none" stroke="${T.primary}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`; }
+
+// ── HELPERS ───────────────────────────────────────────────────────
+function formatDate(d)      { return new Date(d+'T12:00:00').toLocaleDateString('es-PA',{weekday:'long',year:'numeric',month:'long',day:'numeric'}); }
+function formatDateShort(d) { return new Date(d+'T12:00:00').toLocaleDateString('es-PA',{weekday:'short',day:'numeric',month:'short'}); }
+function dayName(d)         { return new Date(d+'T12:00:00').toLocaleDateString('es-PA',{weekday:'long'}); }
+function dayFull(d)         { return new Date(d+'T12:00:00').toLocaleDateString('es-PA',{day:'numeric',month:'long',year:'numeric'}); }
+function getSaludo()        { const h=new Date().getHours(); return h<12?'Buenos días':h<19?'Buenas tardes':'Buenas noches'; }
+function getFechaActual()   { return new Date().toLocaleDateString('es-PA',{weekday:'long',year:'numeric',month:'long',day:'numeric'}); }
+function getMedicoNombre()       { return sessionStorage.getItem('medico_nombre')||''; }
+function getMedicoEspecialidad() { return sessionStorage.getItem('medico_especialidad')||''; }
+
+function showToast(msg, type='success') {
+  let t = document.getElementById('toast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'toast';
+    t.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(120px);color:#fff;padding:14px 24px;border-radius:12px;font-size:.78rem;font-weight:600;z-index:9999;transition:transform .3s;box-shadow:0 4px 16px rgba(0,0,0,.2);white-space:nowrap;max-width:90vw;text-align:center';
+    document.body.appendChild(t);
+  }
+  t.style.background = type==='error' ? '#dc2626' : 'linear-gradient(135deg,#0284c7,#06b6d4)';
+  t.textContent = msg;
+  t.style.transform = 'translateX(-50%) translateY(0)';
+  setTimeout(()=>{ t.style.transform='translateX(-50%) translateY(120px)'; }, 3200);
+}
+
+function togglePassword(inputId, btnId) {
+  const input = document.getElementById(inputId);
+  const btn   = document.getElementById(btnId);
+  if (input.type==='password') { input.type='text'; btn.textContent='👁️'; }
+  else { input.type='password'; btn.textContent='👁️‍🗨️'; }
+}
+
+function navigateTo(v)         { currentView=v; render(); }
+function selectAppointment(id) { selectedAppointment=id; navigateTo('appointment-detail'); }
+function selectDate(d)         { selectedDate=d; selectedTime=null; render(); }
+function selectTime(t)         { selectedTime=t; render(); }
+
+function handleLogout() {
+  sessionStorage.clear();
+  currentView  = 'login';
+  patientData  = null;
+  appointments = [];
+  documents    = [];
+  render();
+}
+
+// ── LOGIN ─────────────────────────────────────────────────────────
+async function handleLogin(event) {
+  event.preventDefault();
+  const cedula   = document.getElementById('login-cedula').value.trim();
+  const password = document.getElementById('login-password').value;
+  const errorDiv = document.getElementById('login-error');
+  const btn      = document.getElementById('btn-login');
+
+  if (!cedula || !password) {
+    errorDiv.textContent = 'Por favor complete todos los campos';
+    errorDiv.style.display = 'block'; return;
+  }
+
+  btn.disabled = true;
+  btn.innerHTML = '<div class="spinner" style="border-top-color:#fff"></div> Verificando...';
+  errorDiv.style.display = 'none';
+
+  try {
+    const { data, error } = await db.rpc('autenticar_paciente', {
+      p_cedula: cedula, p_password: password
+    });
+    if (error) { errorDiv.textContent = 'Error: '+error.message; errorDiv.style.display='block'; return; }
+
+    const result = data[0];
+    if (!result.auth_success) { errorDiv.textContent = result.mensaje; errorDiv.style.display='block'; return; }
+
+    // Preservar médico seleccionado antes de limpiar
+    const medicoPreservado    = sessionStorage.getItem('medico_seleccionado_id');
+    const medicoNombrePreserv = sessionStorage.getItem('medico_seleccionado_nombre');
+    sessionStorage.clear();
+    sessionStorage.setItem('paciente_id',     result.paciente_id);
+    sessionStorage.setItem('paciente_nombre', result.nombre);
+    sessionStorage.setItem('paciente_cedula', cedula);
+    if (medicoPreservado) {
+      sessionStorage.setItem('medico_seleccionado_id',     medicoPreservado);
+      sessionStorage.setItem('medico_seleccionado_nombre', medicoNombrePreserv);
+    }
+
+    // Cargar médico del paciente
+    const { data: pacInfo } = await db
+      .from('pacientes').select('medico_id').eq('id', result.paciente_id).limit(1);
+
+    const medicoId = pacInfo?.[0]?.medico_id;
+    if (medicoId) {
+      const { data: medData } = await db
+        .from('medicos').select('nombre_completo, especialidad, genero').eq('id', medicoId).limit(1);
+      const medico = medData?.[0];
+      if (medico) {
+        sessionStorage.setItem('medico_nombre',       medico.nombre_completo);
+        sessionStorage.setItem('medico_especialidad', medico.especialidad);
+        sessionStorage.setItem('medico_genero',       medico.genero);
+      }
+    }
+
+    await loadPatientData();
+
+    // Si aún no tenemos médico en sessionStorage, intentar cargarlo por patientData
+    if (!sessionStorage.getItem('medico_nombre') && patientData?.medico_id) {
+      const { data: medFinal } = await db
+        .from('medicos').select('nombre_completo, especialidad')
+        .eq('id', patientData.medico_id).limit(1);
+      if (medFinal?.[0]) {
+        sessionStorage.setItem('medico_nombre',       medFinal[0].nombre_completo);
+        sessionStorage.setItem('medico_especialidad', medFinal[0].especialidad);
+      }
+    }
+
+    showToast('✅ Bienvenido/a ' + result.nombre);
+    navigateTo('dashboard');
+
+  } catch(err) {
+    console.error(err);
+    errorDiv.textContent = 'Error al iniciar sesión';
+    errorDiv.style.display = 'block';
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = 'Iniciar Sesión';
+  }
+}
+
+// ── REGISTRO ──────────────────────────────────────────────────────
+async function handleRegister(event) {
+  event.preventDefault();
+  const errorDiv = document.getElementById('register-error');
+  const btn      = document.getElementById('btn-register');
+
+  const nombre          = document.getElementById('reg-nombre').value.trim();
+  const cedula          = document.getElementById('reg-cedula').value.trim();
+  const fechaNacimiento = document.getElementById('reg-fecha-nacimiento').value;
+  const telefono        = document.getElementById('reg-telefono').value.trim();
+  const email           = document.getElementById('reg-email').value.trim();
+  const password        = document.getElementById('reg-password').value;
+  const confirmPassword = document.getElementById('reg-confirm-password').value;
+
+  if (!nombre||!cedula||!fechaNacimiento||!password) {
+    errorDiv.textContent='Complete los campos obligatorios'; errorDiv.style.display='block'; return;
+  }
+  if (password!==confirmPassword) {
+    errorDiv.textContent='Las contraseñas no coinciden'; errorDiv.style.display='block'; return;
+  }
+  if (password.length<6) {
+    errorDiv.textContent='Mínimo 6 caracteres'; errorDiv.style.display='block'; return;
+  }
+
+  btn.disabled=true;
+  btn.innerHTML='<div class="spinner" style="border-top-color:#fff"></div> Registrando...';
+  errorDiv.style.display='none';
+
+  try {
+    // Leer médico seleccionado desde marketplace
+    const medicoIdGuardar = sessionStorage.getItem('medico_seleccionado_id');
+    console.log('🩺 sessionStorage medico_seleccionado_id:', medicoIdGuardar);
+
+    // Armar parámetros — solo incluir p_medico_id si existe
+    const rpcParams = {
+      p_nombre: nombre, p_cedula: cedula, p_fecha_nacimiento: fechaNacimiento,
+      p_telefono: telefono||'', p_email: email||'', p_password: password
+    };
+    if (medicoIdGuardar) rpcParams.p_medico_id = medicoIdGuardar;
+
+    console.log('📤 Enviando RPC con params:', JSON.stringify(rpcParams));
+    const { data, error } = await db.rpc('registrar_paciente', rpcParams);
+    if (error) { errorDiv.textContent='Error: '+error.message; errorDiv.style.display='block'; return; }
+    const result = data[0];
+    if (!result.success) { errorDiv.textContent=result.mensaje; errorDiv.style.display='block'; return; }
+
+    console.log('✅ Paciente registrado ID:', result.paciente_id, '| Médico:', medicoIdGuardar);
+    sessionStorage.removeItem('medico_seleccionado_id');
+    sessionStorage.removeItem('medico_seleccionado_nombre');
+    showToast('✅ Registro exitoso. Ya puedes iniciar sesión.');
+    navigateTo('login');
+  } catch(err) {
+    errorDiv.textContent='Error al registrar: '+err.message; errorDiv.style.display='block';
+  } finally {
+    btn.disabled=false; btn.innerHTML='Crear Cuenta';
+  }
+}
+
+// ── CARGA DATOS ───────────────────────────────────────────────────
+async function loadPatientData() {
+  const pacienteId = sessionStorage.getItem('paciente_id');
+  if (!pacienteId) return;
+  try {
+    const { data: patients, error: patErr } = await db
+      .from('pacientes')
+      .select('id, nombre_completo, cedula, medico_id, fecha_nacimiento, telefono, email')
+      .eq('id', pacienteId)
+      .limit(1);
+
+    console.log('👤 Paciente query resultado:', patients, patErr);
+
+    if (!patients||patients.length===0) return;
+    const patient = patients[0];
+    console.log('👤 medico_id del paciente:', patient.medico_id);
+    patientData = { ...patient, name: patient.nombre_completo };
+
+    // Cargar médico — primero del paciente, luego del sessionStorage
+    const medicoIdFinal = patient.medico_id || sessionStorage.getItem('medico_id_temp');
+    if (medicoIdFinal) {
+      const { data: medicos, error: medErr } = await db.from('medicos')
+        .select('nombre_completo, especialidad, genero').eq('id', medicoIdFinal).limit(1);
+      console.log('🩺 Médico query:', medicos, medErr);
+      const medico = medicos?.[0];
+      if (medico) {
+        sessionStorage.setItem('medico_nombre',       medico.nombre_completo);
+        sessionStorage.setItem('medico_especialidad', medico.especialidad);
+        console.log('✅ Médico cargado:', medico.nombre_completo);
+      }
+    } else {
+      console.warn('⚠️ paciente.medico_id está vacío en la BD');
+    }
+
+    const { data: citas } = await db.from('citas').select('*')
+      .eq('paciente_id', patient.id).order('fecha_cita',{ascending:true});
+    if (citas) {
+      appointments = citas.map(c => ({
+        id: c.id, date: c.fecha_cita, time: c.hora_cita,
+        type: c.tipo_consulta||'Consulta General',
+        status: c.estado||'pendiente',
+        reminder_sent: c.recordatorio_enviado||false
+      }));
+    }
+
+    const { data: docs } = await db.from('documentos').select('*')
+      .eq('paciente_id', patient.id).order('created_at',{ascending:false});
+    if (docs) {
+      documents = docs.map(d => ({
+        id:d.id, type:d.tipo||'Documento',
+        date:d.created_at?.substring(0,10)||'',
+        name:d.nombre||'Documento.pdf', url:d.url
+      }));
+    }
+  } catch(err) { console.error('Error cargando datos:', err); }
+}
+
+// ── ACCIONES ──────────────────────────────────────────────────────
+async function confirmAppointment() {
+  const apt = appointments.find(a => a.id===selectedAppointment);
+  if (!apt) return;
+  try {
+    const { error } = await db.from('citas').update({estado:'confirmada'}).eq('id', selectedAppointment);
+    if (error) throw error;
+    apt.status='confirmada';
+    showToast('✅ ¡Cita confirmada!');
+    navigateTo('dashboard');
+  } catch(err) { showToast('❌ Error al confirmar','error'); }
+}
+
+async function requestReschedule() {
+  if (!selectedDate||!selectedTime) { showToast('⚠️ Seleccione fecha y hora','error'); return; }
+  try {
+    const { error } = await db.rpc('solicitar_reprogramacion',{
+      p_cita_id:selectedAppointment, p_nueva_fecha:selectedDate, p_nueva_hora:selectedTime
+    });
+    if (error) throw error;
+    showToast('📅 Solicitud enviada. El médico confirmará pronto.');
+    selectedDate=null; selectedTime=null;
+    navigateTo('dashboard');
+  } catch(err) { showToast('❌ Error al reprogramar','error'); }
+}
+
+// ══════════════════════════════════════════════════════════════════
+// RENDERS
+// ══════════════════════════════════════════════════════════════════
+
+function renderBienvenida() {
+  const medicoNombre = sessionStorage.getItem('medico_seleccionado_nombre') || '';
+  return `
+  <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;
+              background:linear-gradient(145deg,#e0f2fe 0%,#f0f9ff 50%,#cffafe 100%)">
+
+    <!-- Logo -->
+    <div style="position:absolute;top:24px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;white-space:nowrap">
+      <div style="width:32px;height:32px;background:linear-gradient(135deg,#0284c7,#06b6d4);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:.95rem">🏥</div>
+      <span style="font-weight:700;color:#0369a1;font-size:.95rem">SysCobFact MED</span>
+    </div>
+
+    <div style="background:#fff;border-radius:24px;box-shadow:0 16px 48px rgba(2,132,199,0.15);width:100%;max-width:420px;padding:36px;margin-top:48px">
+
+      <!-- Header -->
+      <div style="text-align:center;margin-bottom:28px">
+        <div style="width:76px;height:76px;background:linear-gradient(135deg,#0284c7,#06b6d4);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;box-shadow:0 8px 24px rgba(2,132,199,0.3);font-size:2rem">🏥</div>
+        <h1 style="font-size:1.4rem;font-weight:700;color:#1e293b">¡Bienvenido!</h1>
+        <p style="color:#64748b;font-size:0.85rem;margin-top:6px">Portal de Salud Digital · Panamá</p>
+      </div>
+
+      <!-- Médico seleccionado -->
+      ${medicoNombre ? `
+      <div style="background:#e0f2fe;border:1px solid #bae6fd;border-radius:14px;padding:14px 18px;margin-bottom:28px;display:flex;align-items:center;gap:12px">
+        <div style="width:42px;height:42px;background:linear-gradient(135deg,#0284c7,#06b6d4);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.1rem;flex-shrink:0">🩺</div>
+        <div>
+          <p style="font-size:.68rem;color:#0369a1;font-weight:700;text-transform:uppercase;letter-spacing:.05em">Médico seleccionado</p>
+          <p style="font-size:.9rem;font-weight:700;color:#1e293b">${medicoNombre}</p>
+        </div>
+      </div>` : ''}
+
+      <!-- Pregunta -->
+      <p style="text-align:center;font-size:0.88rem;font-weight:600;color:#475569;margin-bottom:20px">¿Cómo deseas continuar?</p>
+
+      <!-- Opción 1: Ya tengo cuenta -->
+      <button onclick="navigateTo('login')"
+        style="width:100%;padding:16px;margin-bottom:14px;
+               background:linear-gradient(135deg,#0284c7,#06b6d4);
+               color:#fff;border:none;border-radius:14px;cursor:pointer;
+               font-family:inherit;font-size:0.88rem;font-weight:700;
+               box-shadow:0 4px 14px rgba(2,132,199,0.3);
+               display:flex;align-items:center;justify-content:center;gap:10px;
+               transition:transform .2s,box-shadow .2s"
+        onmouseover="this.style.transform='translateY(-2px)';this.style.boxShadow='0 8px 24px rgba(2,132,199,0.4)'"
+        onmouseout="this.style.transform='';this.style.boxShadow='0 4px 14px rgba(2,132,199,0.3)'">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+        Ya tengo cuenta — Iniciar Sesión
+      </button>
+
+      <!-- Opción 2: Soy nuevo -->
+      <button onclick="navigateTo('register')"
+        style="width:100%;padding:16px;
+               background:#fff;color:#0284c7;
+               border:2px solid #0284c7;border-radius:14px;cursor:pointer;
+               font-family:inherit;font-size:0.88rem;font-weight:700;
+               display:flex;align-items:center;justify-content:center;gap:10px;
+               transition:background .2s,color .2s,transform .2s"
+        onmouseover="this.style.background='#e0f2fe';this.style.transform='translateY(-2px)'"
+        onmouseout="this.style.background='#fff';this.style.transform=''">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+        Soy nuevo — Crear mi Cuenta
+      </button>
+
+      <p style="text-align:center;font-size:0.72rem;color:#94a3b8;margin-top:20px">
+        🔒 Tus datos están protegidos y son confidenciales
+      </p>
+    </div>
+  </div>`;
+}
+
+function renderLogin() {
+  // Leer médico seleccionado desde marketplace
+  const medicoNombre = sessionStorage.getItem('medico_seleccionado_nombre') || '';
+
+  return `
+  <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;
+              background:linear-gradient(145deg,#e0f2fe 0%,#f0f9ff 50%,#cffafe 100%)">
+
+    <!-- Logo arriba -->
+    <div style="position:absolute;top:24px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;white-space:nowrap">
+      <div style="width:32px;height:32px;background:linear-gradient(135deg,#0284c7,#06b6d4);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:.95rem">🏥</div>
+      <span style="font-weight:700;color:#0369a1;font-size:.95rem">SysCobFact MED</span>
+    </div>
+
+    <div style="background:#fff;border-radius:24px;box-shadow:0 16px 48px rgba(2,132,199,0.15);width:100%;max-width:420px;padding:36px;margin-top:48px">
+
+      <!-- Header -->
+      <div style="text-align:center;margin-bottom:28px">
+        <div style="width:72px;height:72px;background:linear-gradient(135deg,#0284c7,#06b6d4);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;box-shadow:0 8px 24px rgba(2,132,199,0.3)">
+          <div style="width:34px;height:34px;filter:brightness(0) invert(1)">${SVG_PERSON}</div>
+        </div>
+        <h1 style="font-size:1.4rem;font-weight:700;color:#1e293b">Portal del Paciente</h1>
+        <p style="color:#94a3b8;font-size:0.82rem;margin-top:4px">Ingrese con su cédula y contraseña</p>
+      </div>
+
+      <!-- Banner médico seleccionado (viene del marketplace) -->
+      ${medicoNombre ? `
+      <div style="background:#e0f2fe;border:1px solid #bae6fd;border-radius:12px;padding:12px 16px;margin-bottom:20px;display:flex;align-items:center;gap:10px">
+        <span style="font-size:1.2rem">🩺</span>
+        <div>
+          <p style="font-size:.7rem;color:#0369a1;font-weight:700;text-transform:uppercase;letter-spacing:.04em">Médico seleccionado</p>
+          <p style="font-size:.85rem;font-weight:700;color:#1e293b">${medicoNombre}</p>
+        </div>
+      </div>` : ''}
+
+      <form onsubmit="handleLogin(event)">
+        <div style="margin-bottom:16px">
+          <label style="display:block;font-size:0.82rem;font-weight:600;color:#374151;margin-bottom:6px">Cédula</label>
+          <input type="text" id="login-cedula" placeholder="8-123-4567" required
+            style="width:100%;padding:12px 16px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:0.85rem;color:#1e293b;transition:border-color .2s">
+        </div>
+        <div style="margin-bottom:20px">
+          <label style="display:block;font-size:0.82rem;font-weight:600;color:#374151;margin-bottom:6px">Contraseña</label>
+          <div class="password-wrapper">
+            <input type="password" id="login-password" placeholder="••••••••" required
+              style="width:100%;padding:12px 16px;padding-right:48px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:0.85rem;color:#1e293b;transition:border-color .2s">
+            <button type="button" class="password-toggle" id="toggle-login" onclick="togglePassword('login-password','toggle-login')">👁️‍🗨️</button>
+          </div>
+        </div>
+        <div id="login-error" class="error-message" style="display:none;margin-bottom:14px"></div>
+        <button type="submit" id="btn-login" class="btn-primary">
+          Iniciar Sesión
+        </button>
+        <div style="text-align:center;margin-top:18px;font-size:0.82rem">
+          <a href="#" onclick="alert('Contacte al consultorio.');return false;" style="color:#64748b;font-weight:500;text-decoration:none">¿Olvidaste tu contraseña?</a>
+          <p style="color:#64748b;margin-top:10px">¿Primera vez? <a href="#" onclick="navigateTo('register');return false;" class="link-blue">Regístrate aquí</a></p>
+        </div>
+      </form>
+    </div>
+  </div>`;
+}
+
+function renderRegister() {
+  const medicoNombre = sessionStorage.getItem('medico_seleccionado_nombre') || '';
+
+  return `
+  <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;
+              background:linear-gradient(145deg,#e0f2fe 0%,#f0f9ff 50%,#cffafe 100%)">
+
+    <div style="position:absolute;top:24px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;white-space:nowrap">
+      <div style="width:32px;height:32px;background:linear-gradient(135deg,#0284c7,#06b6d4);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:.95rem">🏥</div>
+      <span style="font-weight:700;color:#0369a1;font-size:.95rem">SysCobFact MED</span>
+    </div>
+
+    <div style="background:#fff;border-radius:24px;box-shadow:0 16px 48px rgba(2,132,199,0.15);width:100%;max-width:420px;padding:36px;margin-top:48px">
+      <div style="text-align:center;margin-bottom:24px">
+        <h1 style="font-size:1.4rem;font-weight:700;color:#1e293b">Crear Cuenta</h1>
+        <p style="color:#94a3b8;font-size:0.82rem;margin-top:4px">Completa tus datos para registrarte</p>
+      </div>
+
+      ${medicoNombre ? `
+      <div style="background:#e0f2fe;border:1px solid #bae6fd;border-radius:12px;padding:12px 16px;margin-bottom:20px;display:flex;align-items:center;gap:10px">
+        <span style="font-size:1.2rem">🩺</span>
+        <div>
+          <p style="font-size:.7rem;color:#0369a1;font-weight:700;text-transform:uppercase;letter-spacing:.04em">Tu médico</p>
+          <p style="font-size:.85rem;font-weight:700;color:#1e293b">${medicoNombre}</p>
+        </div>
+      </div>` : ''}
+
+      <form onsubmit="handleRegister(event)">
+        ${[
+          ['reg-nombre','Nombre Completo *','text','María González'],
+          ['reg-cedula','Cédula *','text','8-123-4567'],
+          ['reg-fecha-nacimiento','Fecha de Nacimiento *','date',''],
+          ['reg-telefono','Teléfono (opcional)','tel','6123-4567'],
+          ['reg-email','Email (opcional)','email','maria@email.com']
+        ].map(([id,label,type,ph]) => `
+          <div style="margin-bottom:14px">
+            <label style="display:block;font-size:0.82rem;font-weight:600;color:#374151;margin-bottom:5px">${label}</label>
+            <input type="${type}" id="${id}" placeholder="${ph}" ${label.includes('*')?'required':''}
+              style="width:100%;padding:11px 14px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:0.82rem;color:#1e293b;transition:border-color .2s">
+          </div>`).join('')}
+
+        <div style="margin-bottom:14px">
+          <label style="display:block;font-size:0.82rem;font-weight:600;color:#374151;margin-bottom:5px">
+            Contraseña * <span style="font-weight:400;color:#94a3b8">(mín. 6 caracteres)</span>
+          </label>
+          <div class="password-wrapper">
+            <input type="password" id="reg-password" placeholder="Mínimo 6 caracteres" required minlength="6"
+              style="width:100%;padding:11px 14px;padding-right:48px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:0.82rem;color:#1e293b;transition:border-color .2s">
+            <button type="button" class="password-toggle" id="toggle-reg" onclick="togglePassword('reg-password','toggle-reg')">👁️‍🗨️</button>
+          </div>
+        </div>
+        <div style="margin-bottom:20px">
+          <label style="display:block;font-size:0.82rem;font-weight:600;color:#374151;margin-bottom:5px">Confirmar Contraseña *</label>
+          <div class="password-wrapper">
+            <input type="password" id="reg-confirm-password" placeholder="Repite la contraseña" required minlength="6"
+              style="width:100%;padding:11px 14px;padding-right:48px;border:1.5px solid #e2e8f0;border-radius:12px;font-size:0.82rem;color:#1e293b;transition:border-color .2s">
+            <button type="button" class="password-toggle" id="toggle-reg-c" onclick="togglePassword('reg-confirm-password','toggle-reg-c')">👁️‍🗨️</button>
+          </div>
+        </div>
+
+        <div id="register-error" class="error-message" style="display:none;margin-bottom:14px"></div>
+        <button type="submit" id="btn-register" class="btn-primary">Crear Cuenta</button>
+        <p style="text-align:center;font-size:0.82rem;color:#64748b;margin-top:16px">
+          ¿Ya tienes cuenta? <a href="#" onclick="navigateTo('login');return false;" class="link-blue">Inicia sesión</a>
+        </p>
+      </form>
+    </div>
+  </div>`;
+}
+
+function renderDashboard() {
+  if (!patientData) return `<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;gap:12px"><div class="spinner"></div><p style="color:#94a3b8">Cargando...</p></div>`;
+
+  const upcoming = appointments.filter(a => a.status!=='completada');
+  const past     = appointments.filter(a => a.status==='completada');
+  const pending  = upcoming.filter(a => a.status==='pendiente').length;
+  const nombre   = patientData.nombre_completo||'Paciente';
+
+  return `
+  <div style="min-height:100vh;background:#f0f9ff">
+
+    <!-- HEADER -->
+    <div style="background:${T.header};padding:20px 20px 44px;position:relative;overflow:hidden">
+      <div style="position:absolute;top:-40px;right:-40px;width:160px;height:160px;border-radius:50%;background:rgba(6,182,212,0.1);pointer-events:none"></div>
+      <div style="position:absolute;bottom:-30px;left:-20px;width:100px;height:100px;border-radius:50%;background:rgba(2,132,199,0.08);pointer-events:none"></div>
+
+      <!-- Logo + Salir -->
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;position:relative">
+        <div style="display:flex;align-items:center;gap:8px">
+          <div style="width:28px;height:28px;background:linear-gradient(135deg,#0284c7,#06b6d4);border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:.8rem">🏥</div>
+          <span style="font-size:.8rem;font-weight:700;color:#0369a1">SysCobFact MED</span>
+        </div>
+        <button onclick="handleLogout()"
+          style="padding:7px 12px;background:rgba(0,0,0,0.07);border:none;border-radius:8px;cursor:pointer;font-size:0.7rem;font-weight:600;color:#475569;display:flex;align-items:center;gap:5px">
+          <div style="width:16px;height:16px">${SVG_LOGOUT}</div>Salir
+        </button>
+      </div>
+
+      <!-- Paciente info -->
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;position:relative">
+        <div style="width:46px;height:46px;background:linear-gradient(135deg,#0284c7,#06b6d4);border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 4px 12px rgba(2,132,199,0.3)">
+          <div style="width:22px;height:22px;filter:brightness(0) invert(1)">${SVG_PERSON}</div>
+        </div>
+        <div>
+          <p style="font-size:0.7rem;font-weight:600;color:#0369a1">${getSaludo()}</p>
+          <p style="font-size:0.92rem;font-weight:700;color:#1e293b">${nombre}</p>
+          <p style="font-size:0.7rem;color:#64748b">Cédula: ${patientData.cedula||''}</p>
+        </div>
+      </div>
+
+      <!-- Médico card -->
+      <div style="background:rgba(255,255,255,0.7);backdrop-filter:blur(8px);border-radius:14px;padding:12px 16px;text-align:center;border:1px solid rgba(2,132,199,0.15);position:relative">
+        ${getMedicoNombre()
+          ? `<p style="font-size:0.88rem;font-weight:700;color:#1e293b">${T.emoji} ${getMedicoNombre()}</p>
+             <p style="font-size:0.72rem;color:#0284c7;font-weight:600">${getMedicoEspecialidad()}</p>`
+          : `<p style="font-size:0.82rem;color:#94a3b8;font-style:italic">Médico no asignado</p>`
+        }
+        <p style="font-size:0.68rem;color:#94a3b8;margin-top:4px;text-transform:capitalize">${getFechaActual()}</p>
+      </div>
+    </div>
+
+    <!-- STATS -->
+    <div style="padding:0 20px;margin-top:-22px;margin-bottom:20px">
+      <div style="background:#fff;border-radius:16px;box-shadow:0 4px 20px rgba(2,132,199,0.1);padding:16px;display:grid;grid-template-columns:1fr 1fr 1fr">
+        <div style="text-align:center">
+          <div style="font-size:1.6rem;font-weight:700;color:${T.primary}">${upcoming.length}</div>
+          <div style="font-size:0.68rem;color:#64748b;font-weight:500">Próximas</div>
+        </div>
+        <div style="text-align:center;border-left:1px solid #f1f5f9;border-right:1px solid #f1f5f9">
+          <div style="font-size:1.6rem;font-weight:700;color:#f97316">${pending}</div>
+          <div style="font-size:0.68rem;color:#64748b;font-weight:500">Pendientes</div>
+        </div>
+        <div style="text-align:center">
+          <div style="font-size:1.6rem;font-weight:700;color:#16a34a">${documents.length}</div>
+          <div style="font-size:0.68rem;color:#64748b;font-weight:500">Documentos</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CONTENIDO -->
+    <div style="padding:0 20px 120px">
+
+      <!-- BOTÓN AGENDAR CITA -->
+      <button onclick="navigateTo('reschedule')"
+        style="width:100%;padding:15px;margin-bottom:20px;
+               background:${T.gradient};color:#fff;border:none;border-radius:14px;
+               font-family:inherit;font-size:0.88rem;font-weight:700;cursor:pointer;
+               box-shadow:${T.shadow};display:flex;align-items:center;justify-content:center;gap:10px;
+               transition:transform .2s,box-shadow .2s"
+        onmouseover="this.style.transform='translateY(-2px)';this.style.boxShadow='0 8px 24px rgba(2,132,199,0.4)'"
+        onmouseout="this.style.transform='';this.style.boxShadow='${T.shadow}'">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="12" y1="14" x2="12" y2="18"/><line x1="10" y1="16" x2="14" y2="16"/></svg>
+        + Agendar Nueva Cita
+      </button>
+
+      <!-- CITAS PRÓXIMAS -->
+      <p style="font-size:0.9rem;font-weight:700;color:#1e293b;margin-bottom:12px">Próximas Citas</p>
+      ${upcoming.length>0 ? upcoming.map(apt=>`
+        <div onclick="selectAppointment(${apt.id})"
+          style="background:#fff;border-radius:16px;padding:16px;margin-bottom:12px;cursor:pointer;
+                 border-left:4px solid ${T.accent};box-shadow:0 2px 8px rgba(2,132,199,0.08)">
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <div style="flex:1">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+                <div style="width:17px;height:17px">${SVG_CAL()}</div>
+                <span style="font-weight:600;color:#1e293b;font-size:0.8rem">${formatDate(apt.date)}</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+                <div style="width:16px;height:16px">${SVG_CLK_GR}</div>
+                <span style="color:#475569;font-size:0.8rem">${apt.time}</span>
+              </div>
+              <span style="font-size:0.7rem;color:#94a3b8">${apt.type}</span>
+            </div>
+            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+              ${apt.status==='pendiente'  ? `<span style="background:#fff7ed;color:#ea580c;padding:3px 10px;border-radius:20px;font-size:0.68rem;font-weight:700">Por Confirmar</span>` : ''}
+              ${apt.status==='confirmada' ? `<span style="background:#f0fdf4;color:#16a34a;padding:3px 10px;border-radius:20px;font-size:0.68rem;font-weight:700">Confirmada ✅</span>` : ''}
+              <div style="width:18px;height:18px">${SVG_CHEV_R}</div>
+            </div>
+          </div>
+        </div>`).join('')
+        : `<div style="background:#fff;border-radius:14px;padding:20px;text-align:center;margin-bottom:16px;border:1.5px dashed #bae6fd">
+             <p style="color:#94a3b8;font-size:0.82rem">No tienes citas próximas</p>
+             <p style="color:#0284c7;font-size:0.78rem;margin-top:4px;font-weight:600">↑ Agenda tu primera cita</p>
+           </div>`}
+
+      <!-- MIS DOCUMENTOS -->
+      <p style="font-size:0.9rem;font-weight:700;color:#1e293b;margin-bottom:12px;margin-top:8px">Mis Documentos</p>
+      ${documents.length>0 ? documents.map(doc=>`
+        <div style="background:#fff;border-radius:16px;padding:14px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 2px 8px rgba(2,132,199,0.07)">
+          <div style="display:flex;align-items:center;gap:12px">
+            <div style="width:40px;height:40px;background:${T.lighter};border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0">
+              <div style="width:20px;height:20px">${doc.type==='Receta'?SVG_DOC_LINES:SVG_CLIPBOARD}</div>
+            </div>
+            <div>
+              <div style="font-weight:600;color:#1e293b;font-size:0.8rem">${doc.name}</div>
+              <div style="font-size:0.7rem;color:#94a3b8">${doc.type} · ${doc.date}</div>
+            </div>
+          </div>
+          ${doc.url ? `<a href="${doc.url}" target="_blank" style="color:${T.primary};font-weight:700;font-size:0.72rem;text-decoration:none;background:${T.lighter};padding:5px 10px;border-radius:8px">Descargar</a>` : ''}
+        </div>`).join('')
+        : `<div style="background:#fff;border-radius:14px;padding:20px;text-align:center;border:1.5px dashed #bae6fd">
+             <p style="color:#94a3b8;font-size:0.82rem">No tienes documentos disponibles</p>
+           </div>`}
+
+      <!-- HISTORIAL -->
+      ${past.length>0 ? `
+        <p style="font-size:0.9rem;font-weight:700;color:#1e293b;margin-bottom:12px;margin-top:16px">Historial</p>
+        ${past.map(apt=>`
+          <div style="background:#fff;border-radius:16px;padding:14px;margin-bottom:10px;opacity:0.72">
+            <div style="display:flex;align-items:center;justify-content:space-between">
+              <div>
+                <span style="color:#475569;font-size:0.8rem">${new Date(apt.date+'T12:00:00').toLocaleDateString('es-PA')}</span><br>
+                <span style="font-size:0.7rem;color:#94a3b8">${apt.type}</span>
+              </div>
+              <span style="background:#f1f5f9;color:#64748b;padding:3px 10px;border-radius:20px;font-size:0.68rem;font-weight:700">Completada</span>
+            </div>
+          </div>`).join('')}` : ''}
+    </div>
+
+    <!-- NAV BOTTOM -->
+    <div style="position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #e0f2fe;padding:12px 24px;box-shadow:0 -4px 16px rgba(2,132,199,0.08)">
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;max-width:400px;margin:0 auto">
+        <button style="display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:none;cursor:pointer">
+          <div style="width:22px;height:22px">${SVG_HOME()}</div>
+          <span style="font-size:0.68rem;font-weight:700;color:${T.primary}">Inicio</span>
+        </button>
+        <button style="display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:none;cursor:pointer">
+          <div style="width:22px;height:22px">${SVG_CAL_GR}</div>
+          <span style="font-size:0.68rem;color:#9ca3af">Citas</span>
+        </button>
+        <button style="display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:none;cursor:pointer">
+          <div style="width:22px;height:22px">${SVG_FILE_GR}</div>
+          <span style="font-size:0.68rem;color:#9ca3af">Documentos</span>
+        </button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderAppointmentDetail() {
+  if (!selectedAppointment) return renderDashboard();
+  const apt = appointments.find(a => a.id===selectedAppointment);
+  if (!apt) return renderDashboard();
+  return `
+  <div style="min-height:100vh;background:#f0f9ff">
+    <div style="background:${T.header};padding:20px">
+      <button onclick="navigateTo('dashboard')" style="display:flex;align-items:center;gap:6px;background:none;border:none;cursor:pointer;margin-bottom:12px">
+        <div style="width:20px;height:20px">${SVG_CHEV_L}</div>
+        <span style="font-size:0.85rem;color:#475569;font-weight:600">Volver</span>
+      </button>
+      <h1 style="font-size:1.2rem;font-weight:700;color:#1e293b">Detalle de Cita</h1>
+    </div>
+    <div style="padding:20px">
+      <div style="background:#fff;border-radius:16px;padding:20px;margin-bottom:16px;box-shadow:0 4px 16px rgba(2,132,199,0.1)">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:16px">
+          <div>
+            <h2 style="font-size:1rem;font-weight:700;color:#1e293b;margin-bottom:10px">${apt.type}</h2>
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+              <div style="width:18px;height:18px">${SVG_CAL()}</div>
+              <span style="font-weight:600;color:#1e293b;font-size:0.85rem">${formatDate(apt.date)}</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <div style="width:18px;height:18px">${SVG_CLK()}</div>
+              <span style="font-weight:600;color:#1e293b;font-size:0.85rem">${apt.time}</span>
+            </div>
+          </div>
+          ${apt.status==='pendiente'  ? `<span style="background:#fff7ed;color:#ea580c;padding:4px 12px;border-radius:20px;font-size:0.7rem;font-weight:700">Por Confirmar</span>` : ''}
+          ${apt.status==='confirmada' ? `<span style="background:#f0fdf4;color:#16a34a;padding:4px 12px;border-radius:20px;font-size:0.7rem;font-weight:700">Confirmada ✅</span>` : ''}
+        </div>
+        <div style="background:${T.lighter};border-radius:12px;padding:14px;margin-bottom:12px">
+          <p style="font-size:0.82rem;color:#1e293b"><strong>Médico:</strong> ${getMedicoNombre()}</p>
+          <p style="font-size:0.82rem;color:#475569;margin-top:4px"><strong>Especialidad:</strong> ${getMedicoEspecialidad()}</p>
+          <p style="font-size:0.82rem;color:#475569;margin-top:4px"><strong>Ubicación:</strong> Ciudad de Panamá</p>
+        </div>
+      </div>
+      ${apt.status==='pendiente' ? `
+        <button onclick="confirmAppointment()" class="btn-primary" style="margin-bottom:12px;background:linear-gradient(135deg,#16a34a,#22c55e);box-shadow:0 4px 14px rgba(34,197,94,0.3)">
+          ✅ Confirmar Cita
+        </button>` : ''}
+      <button onclick="navigateTo('reschedule')" class="btn-primary" style="margin-bottom:16px">
+        📅 Reprogramar Cita
+      </button>
+      <div style="background:${T.lighter};border-left:4px solid ${T.primary};border-radius:12px;padding:14px">
+        <p style="font-size:0.82rem;color:#1e293b"><strong>💡 Nota:</strong> Llegue 10 minutos antes. Cancelaciones con al menos 24 horas de anticipación.</p>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderReschedule() {
+  const apt = appointments.find(a => a.id===selectedAppointment);
+  const dates = Object.keys(availableSlots);
+  return `
+  <div style="min-height:100vh;background:#f0f9ff;padding-bottom:120px">
+    <div style="background:${T.header};padding:20px">
+      <button onclick="navigateTo(selectedAppointment ? 'appointment-detail' : 'dashboard')"
+        style="display:flex;align-items:center;gap:6px;background:none;border:none;cursor:pointer;margin-bottom:12px">
+        <div style="width:20px;height:20px">${SVG_CHEV_L}</div>
+        <span style="font-size:0.85rem;color:#475569;font-weight:600">Volver</span>
+      </button>
+      <h1 style="font-size:1.2rem;font-weight:700;color:#1e293b">Agendar / Reprogramar Cita</h1>
+    </div>
+    <div style="padding:20px">
+      ${apt ? `
+      <div style="background:#fff;border-radius:14px;padding:14px;margin-bottom:20px;border-left:4px solid ${T.primary};box-shadow:0 2px 8px rgba(2,132,199,0.08)">
+        <p style="font-size:0.68rem;color:#94a3b8;font-weight:700;text-transform:uppercase;margin-bottom:6px">Cita Actual</p>
+        <div style="display:flex;align-items:center;gap:8px;font-weight:600;color:#1e293b;font-size:0.82rem">
+          <div style="width:16px;height:16px">${SVG_CAL()}</div><span>${formatDateShort(apt.date)}</span>
+          <span style="color:#cbd5e1">·</span>
+          <div style="width:16px;height:16px">${SVG_CLK()}</div><span>${apt.time}</span>
+        </div>
+      </div>` : ''}
+
+      <p style="font-size:0.9rem;font-weight:700;color:#1e293b;margin-bottom:12px">Seleccione una Fecha</p>
+      ${dates.map(date=>`
+        <button onclick="selectDate('${date}')"
+          style="width:100%;padding:14px;border-radius:14px;border:2px solid ${selectedDate===date ? T.primary:'#e2e8f0'};
+                 background:${selectedDate===date ? T.lighter:'#fff'};cursor:pointer;text-align:left;margin-bottom:10px;
+                 font-family:inherit">
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <div style="display:flex;align-items:center;gap:12px">
+              <div style="width:20px;height:20px">${SVG_CAL()}</div>
+              <div>
+                <div style="font-weight:700;color:#1e293b;font-size:0.82rem;text-transform:capitalize">${dayName(date)}</div>
+                <div style="font-size:0.7rem;color:#94a3b8">${dayFull(date)}</div>
+              </div>
+            </div>
+            <span style="font-size:0.68rem;color:#94a3b8;background:#f1f5f9;padding:3px 8px;border-radius:20px">${availableSlots[date].length} horarios</span>
+          </div>
+        </button>`).join('')}
+
+      ${selectedDate ? `
+        <p style="font-size:0.9rem;font-weight:700;color:#1e293b;margin-bottom:12px;margin-top:8px">Seleccione una Hora</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          ${availableSlots[selectedDate].map(time=>`
+            <button onclick="selectTime('${time}')"
+              style="padding:14px;border-radius:14px;font-family:inherit;cursor:pointer;
+                     border:2px solid ${selectedTime===time ? T.primary:'#e2e8f0'};
+                     background:${selectedTime===time ? T.gradient:'#fff'}">
+              <span style="font-weight:700;font-size:0.82rem;color:${selectedTime===time?'#fff':'#1e293b'}">${time}</span>
+            </button>`).join('')}
+        </div>` : ''}
+    </div>
+
+    ${selectedDate&&selectedTime ? `
+      <div style="position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #e0f2fe;padding:20px;box-shadow:0 -4px 16px rgba(2,132,199,0.1)">
+        <button onclick="requestReschedule()" class="btn-primary">
+          Solicitar Cita — ${selectedDate} · ${selectedTime}
+        </button>
+        <p style="text-align:center;font-size:0.7rem;color:#94a3b8;margin-top:8px">Recibirá confirmación cuando el médico apruebe</p>
+      </div>` : ''}
+  </div>`;
+}
+
+// ── RENDER ────────────────────────────────────────────────────────
+function render() {
+  const app = document.getElementById('app');
+  switch(currentView) {
+    case 'bienvenida':         app.innerHTML = renderBienvenida();        break;
+    case 'login':              app.innerHTML = renderLogin();             break;
+    case 'register':           app.innerHTML = renderRegister();          break;
+    case 'dashboard':          app.innerHTML = renderDashboard();         break;
+    case 'appointment-detail': app.innerHTML = renderAppointmentDetail(); break;
+    case 'reschedule':         app.innerHTML = renderReschedule();        break;
+    default:                   app.innerHTML = renderLogin();
+  }
+}
+
+// ── INIT ──────────────────────────────────────────────────────────
+async function init() {
+  // Si viene del marketplace → pantalla de bienvenida con dos opciones
+  // Si entra directo → login
+  const medicoSeleccionado = sessionStorage.getItem('medico_seleccionado_id');
+  navigateTo(medicoSeleccionado ? 'bienvenida' : 'login');
+}
+
+init();
+</script>
+</body>
+</html>

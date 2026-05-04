@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SysCobFact – Subir Fotos de Médicos</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', sans-serif; background: #f0f9ff; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .container { background: white; border-radius: 16px; padding: 32px; max-width: 680px; width: 100%; box-shadow: 0 4px 24px rgba(0,0,0,0.08); }
+  .logo { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; }
+  .logo-icon { width: 40px; height: 40px; background: linear-gradient(135deg,#0284c7,#06b6d4); border-radius: 10px; display: flex; align-items: center; justify-content: center; color: white; font-weight: bold; font-size: 18px; }
+  h1 { font-size: 20px; color: #0f172a; }
+  h1 span { color: #0284c7; }
+  .subtitle { color: #64748b; font-size: 14px; margin-top: 2px; }
+
+  .config-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; margin-bottom: 24px; }
+  .config-box h3 { font-size: 13px; color: #475569; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 12px; }
+  label { display: block; font-size: 13px; color: #374151; margin-bottom: 4px; margin-top: 10px; }
+  input[type=text], input[type=password] { width: 100%; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 13px; color: #0f172a; }
+  input:focus { outline: none; border-color: #0284c7; box-shadow: 0 0 0 3px rgba(2,132,199,0.1); }
+
+  .doctors-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+  .doctor-card { border: 2px dashed #e2e8f0; border-radius: 12px; padding: 16px; text-align: center; transition: all 0.2s; }
+  .doctor-card.ready { border-color: #10b981; border-style: solid; background: #f0fdf4; }
+  .doctor-card.uploading { border-color: #0284c7; border-style: solid; background: #f0f9ff; }
+  .doctor-card.done { border-color: #10b981; border-style: solid; background: #f0fdf4; }
+  .doctor-card.error { border-color: #ef4444; border-style: solid; background: #fef2f2; }
+
+  .avatar-preview { width: 80px; height: 80px; border-radius: 50%; object-fit: cover; margin: 0 auto 10px; display: block; border: 3px solid #e2e8f0; }
+  .avatar-placeholder { width: 80px; height: 80px; border-radius: 50%; background: #e2e8f0; margin: 0 auto 10px; display: flex; align-items: center; justify-content: center; font-size: 28px; }
+  .doctor-name { font-weight: 600; font-size: 14px; color: #0f172a; }
+  .doctor-spec { font-size: 12px; color: #64748b; margin-top: 2px; }
+  .file-input-wrap { margin-top: 10px; }
+  .file-btn { display: inline-block; padding: 6px 14px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; color: #374151; cursor: pointer; transition: background 0.2s; }
+  .file-btn:hover { background: #e2e8f0; }
+  input[type=file] { display: none; }
+  .status-badge { margin-top: 8px; font-size: 12px; font-weight: 500; padding: 3px 10px; border-radius: 20px; display: inline-block; }
+  .status-badge.waiting { background: #f1f5f9; color: #64748b; }
+  .status-badge.ready { background: #dcfce7; color: #16a34a; }
+  .status-badge.uploading { background: #dbeafe; color: #1d4ed8; }
+  .status-badge.done { background: #dcfce7; color: #16a34a; }
+  .status-badge.error { background: #fee2e2; color: #dc2626; }
+
+  .btn-upload { width: 100%; padding: 14px; background: linear-gradient(135deg, #0284c7, #06b6d4); color: white; border: none; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer; transition: opacity 0.2s; }
+  .btn-upload:hover:not(:disabled) { opacity: 0.9; }
+  .btn-upload:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .results { margin-top: 20px; }
+  .result-item { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; margin-bottom: 12px; }
+  .result-item h4 { font-size: 13px; color: #374151; margin-bottom: 6px; }
+  .sql-box { background: #1e293b; color: #7dd3fc; padding: 10px 14px; border-radius: 8px; font-family: 'Courier New', monospace; font-size: 12px; line-height: 1.6; word-break: break-all; }
+  .copy-btn { margin-top: 8px; padding: 5px 12px; background: #0284c7; color: white; border: none; border-radius: 6px; font-size: 12px; cursor: pointer; }
+  .copy-btn:hover { background: #0369a1; }
+
+  .progress { height: 4px; background: #e2e8f0; border-radius: 2px; margin-top: 8px; overflow: hidden; }
+  .progress-bar { height: 100%; background: linear-gradient(90deg, #0284c7, #06b6d4); border-radius: 2px; transition: width 0.3s; width: 0%; }
+
+  .note { font-size: 12px; color: #94a3b8; text-align: center; margin-top: 16px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="logo">
+    <div class="logo-icon">S</div>
+    <div>
+      <h1>Sys<span>Cob</span>Fact</h1>
+      <div class="subtitle">Subir fotos de médicos a Supabase</div>
+    </div>
+  </div>
+
+  <!-- Config -->
+  <div class="config-box">
+    <h3>⚙️ Configuración Supabase</h3>
+    <label>URL del Proyecto</label>
+    <input type="text" id="supabaseUrl" value="https://jhprliiconsmqqvtkvpo.supabase.co" />
+    <label>Anon Key (Service Role Key recomendado para Storage)</label>
+    <input type="password" id="supabaseKey" placeholder="eyJhbGci..." />
+    <label>Nombre del Bucket</label>
+    <input type="text" id="bucketName" value="fotos-medicos" />
+  </div>
+
+  <!-- Doctors -->
+  <div class="doctors-grid">
+    <!-- Dr. Mendoza -->
+    <div class="doctor-card" id="card-mendoza">
+      <div class="avatar-placeholder" id="placeholder-mendoza">👨‍⚕️</div>
+      <img id="preview-mendoza" class="avatar-preview" style="display:none" />
+      <div class="doctor-name">Dr. Carlos Mendoza Rivera</div>
+      <div class="doctor-spec">Ortopedia</div>
+      <div class="file-input-wrap">
+        <label class="file-btn" for="file-mendoza">📁 Seleccionar foto</label>
+        <input type="file" id="file-mendoza" accept="image/*" onchange="previewPhoto('mendoza', this)" />
+      </div>
+      <div class="status-badge waiting" id="status-mendoza">Esperando foto</div>
+      <div class="progress"><div class="progress-bar" id="progress-mendoza"></div></div>
+    </div>
+
+    <!-- Dr. Rivera -->
+    <div class="doctor-card" id="card-rivera">
+      <div class="avatar-placeholder" id="placeholder-rivera">👨‍⚕️</div>
+      <img id="preview-rivera" class="avatar-preview" style="display:none" />
+      <div class="doctor-name">Dr. Michael Omar Rivera</div>
+      <div class="doctor-spec">Medicina General</div>
+      <div class="file-input-wrap">
+        <label class="file-btn" for="file-rivera">📁 Seleccionar foto</label>
+        <input type="file" id="file-rivera" accept="image/*" onchange="previewPhoto('rivera', this)" />
+      </div>
+      <div class="status-badge waiting" id="status-rivera">Esperando foto</div>
+      <div class="progress"><div class="progress-bar" id="progress-rivera"></div></div>
+    </div>
+
+    <!-- Dra. Marcucci -->
+    <div class="doctor-card" id="card-marcucci">
+      <div class="avatar-placeholder" id="placeholder-marcucci">👩‍⚕️</div>
+      <img id="preview-marcucci" class="avatar-preview" style="display:none" />
+      <div class="doctor-name">Dra. María A. Marcucci</div>
+      <div class="doctor-spec">Ginecología y Obstetricia</div>
+      <div class="file-input-wrap">
+        <label class="file-btn" for="file-marcucci">📁 Seleccionar foto</label>
+        <input type="file" id="file-marcucci" accept="image/*" onchange="previewPhoto('marcucci', this)" />
+      </div>
+      <div class="status-badge waiting" id="status-marcucci">Esperando foto</div>
+      <div class="progress"><div class="progress-bar" id="progress-marcucci"></div></div>
+    </div>
+  </div>
+
+  <button class="btn-upload" id="btn-upload" onclick="subirFotos()" disabled>
+    ☁️ Subir fotos a Supabase Storage
+  </button>
+
+  <div class="results" id="results"></div>
+
+  <div class="note">Las URLs generadas se usarán para actualizar la tabla <code>medicos</code> en Supabase.</div>
+</div>
+
+<script>
+const files = { mendoza: null, rivera: null, marcucci: null };
+
+function previewPhoto(doc, input) {
+  const file = input.files[0];
+  if (!file) return;
+  files[doc] = file;
+  const reader = new FileReader();
+  reader.onload = e => {
+    document.getElementById(`preview-${doc}`).src = e.target.result;
+    document.getElementById(`preview-${doc}`).style.display = 'block';
+    document.getElementById(`placeholder-${doc}`).style.display = 'none';
+    setStatus(doc, 'ready', '✅ Foto lista');
+    document.getElementById(`card-${doc}`).className = 'doctor-card ready';
+    checkReady();
+  };
+  reader.readAsDataURL(file);
+}
+
+function setStatus(doc, type, text) {
+  const el = document.getElementById(`status-${doc}`);
+  el.className = `status-badge ${type}`;
+  el.textContent = text;
+}
+
+function checkReady() {
+  const ready = files.mendoza && files.rivera && files.marcucci;
+  document.getElementById('btn-upload').disabled = !ready;
+}
+
+async function uploadToSupabase(doc, file, doctorKey) {
+  const url = document.getElementById('supabaseUrl').value.trim();
+  const key = document.getElementById('supabaseKey').value.trim();
+  const bucket = document.getElementById('bucketName').value.trim();
+
+  const ext = file.name.split('.').pop().toLowerCase();
+  const fileName = `${doctorKey}-${Date.now()}.${ext}`;
+
+  setStatus(doc, 'uploading', '⏳ Subiendo...');
+  document.getElementById(`progress-${doc}`).style.width = '30%';
+
+  const uploadUrl = `${url}/storage/v1/object/${bucket}/${fileName}`;
+  
+  const response = await fetch(uploadUrl, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${key}`,
+      'Content-Type': file.type,
+      'x-upsert': 'true'
+    },
+    body: file
+  });
+
+  document.getElementById(`progress-${doc}`).style.width = '80%';
+
+  if (!response.ok) {
+    const err = await response.text();
+    throw new Error(`Error ${response.status}: ${err}`);
+  }
+
+  document.getElementById(`progress-${doc}`).style.width = '100%';
+  const publicUrl = `${url}/storage/v1/object/public/${bucket}/${fileName}`;
+  return publicUrl;
+}
+
+async function subirFotos() {
+  const url = document.getElementById('supabaseUrl').value.trim();
+  const key = document.getElementById('supabaseKey').value.trim();
+
+  if (!key) { alert('Por favor ingresa el Anon Key o Service Role Key de Supabase.'); return; }
+
+  document.getElementById('btn-upload').disabled = true;
+  document.getElementById('results').innerHTML = '';
+
+  const results = {};
+
+  for (const [doc, doctorKey] of [['mendoza', 'dr-mendoza'], ['rivera', 'dr-rivera'], ['marcucci', 'dra-marcucci']]) {
+    try {
+      document.getElementById(`card-${doc}`).className = 'doctor-card uploading';
+      const photoUrl = await uploadToSupabase(doc, files[doc], doctorKey);
+      results[doc] = { url: photoUrl, success: true };
+      setStatus(doc, 'done', '✅ Subido!');
+      document.getElementById(`card-${doc}`).className = 'doctor-card done';
+    } catch (e) {
+      results[doc] = { error: e.message, success: false };
+      setStatus(doc, 'error', '❌ Error');
+      document.getElementById(`card-${doc}`).className = 'doctor-card error';
+    }
+  }
+
+  mostrarResultados(results, url, key);
+}
+
+function mostrarResultados(results, supabaseUrl, key) {
+  let html = '<div class="results">';
+  
+  if (results.mendoza.success && results.rivera.success && results.marcucci.success) {
+    html += '<div style="background:#dcfce7;border-radius:10px;padding:14px;margin-bottom:16px;color:#15803d;font-weight:600;font-size:14px;">✅ ¡Ambas fotos subidas exitosamente!</div>';
+    
+    html += '<div class="result-item"><h4>📋 SQL para actualizar la tabla medicos</h4>';
+    html += '<div class="sql-box" id="sql-content">';
+    html += `-- Actualizar foto del Dr. Carlo Mendoza Rivera\nUPDATE medicos SET foto_url = '${results.mendoza.url}'\nWHERE nombre ILIKE '%Mendoza%';\n\n\n`;        
+    html += `-- Actualizar foto del Dr. Michael Omar Rivera\nUPDATE medicos SET foto_url = '${results.rivera.url}'\nWHERE nombre ILIKE '%Rivera%';`;
+    html += `-- Actualizar foto de la Dra. María A. Marcucci\nUPDATE medicos SET foto_url = '${results.marcucci.url}'\nWHERE nombre ILIKE '%Marcucci%';`;
+    html += '</div>';
+    html += '<button class="copy-btn" onclick="copiarSQL()">📋 Copiar SQL</button>';
+    html += '<p style="font-size:12px;color:#64748b;margin-top:8px;">Ejecuta este SQL en Supabase → SQL Editor</p></div>';
+
+    html += '<div class="result-item"><h4>🔗 URLs generadas</h4>';
+    html += `<p style="font-size:12px;color:#374151;margin-bottom:4px;"><strong>Dr. Mendoza:</strong></p><div class="sql-box">${results.mendoza.url}</div>`;    
+    html += `<p style="font-size:12px;color:#374151;margin-bottom:4px;"><strong>Dr. Rivera:</strong></p><div class="sql-box">${results.rivera.url}</div>`;
+    html += `<p style="font-size:12px;color:#374151;margin:8px 0 4px;"><strong>Dra. Marcucci:</strong></p><div class="sql-box">${results.marcucci.url}</div>`;
+    html += '</div>';
+  } else {
+    html += '<div style="background:#fee2e2;border-radius:10px;padding:14px;margin-bottom:16px;color:#dc2626;font-size:13px;">';
+    if (!results.mendoza.success) html += `<p>❌ Dr. Mendoza: ${results.mendoza.error}</p>`;        
+    if (!results.rivera.success) html += `<p>❌ Dr. Rivera: ${results.rivera.error}</p>`;
+    if (!results.marcucci.success) html += `<p>❌ Dra. Marcucci: ${results.marcucci.error}</p>`;
+    html += '<p style="margin-top:8px;font-size:12px;">💡 Verifica que el bucket existe y que usas el <strong>service_role key</strong> (no el anon key) para subir archivos.</p>';
+    html += '</div>';
+    document.getElementById('btn-upload').disabled = false;
+  }
+
+  html += '</div>';
+  document.getElementById('results').innerHTML = html;
+}
+
+function copiarSQL() {
+  const sql = document.getElementById('sql-content').innerText;
+  navigator.clipboard.writeText(sql).then(() => {
+    const btn = event.target;
+    btn.textContent = '✅ Copiado!';
+    setTimeout(() => btn.textContent = '📋 Copiar SQL', 2000);
+  });
+}
+</script>
+</body>
+</html>
